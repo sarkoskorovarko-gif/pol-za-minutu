@@ -16,8 +16,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
 
-// Подложка и плинтус пока не продаются через сайт — выключены (вернуть: true)
-const EXTRAS = false;
+// Подложка отключена отдельно от плинтуса.
+const UNDERLAY_ENABLED = false;
 
 // Настройки промоутера. При пустом хранилище — значения по умолчанию
 const DEFAULTS = {
@@ -427,8 +427,8 @@ function update() {
 
   const decor = { ...d, price_m2: decorPrice(d) };
   const underlayItem = underlayNow(), skirtingItem = skirtingNow();
-  const underlay = EXTRAS && state.use.underlay && underlayItem ? underlayItem : null;
-  let skirting = EXTRAS && state.use.skirting && skirtingItem ? { ...skirtingItem } : null;
+  const underlay = UNDERLAY_ENABLED && state.use.underlay && underlayItem ? underlayItem : null;
+  const skirting = state.use.skirting && skirtingItem ? { ...skirtingItem } : null;
   if (skirting && !state.use.accessories) skirting.needs_accessories = false;
   const waste = { straight: S.waste.straight / 100, diagonal: S.waste.diagonal / 100 };
 
@@ -449,19 +449,18 @@ function update() {
 
   // Строки. Снятые галочкой — серым, чтобы можно было вернуть
   const lines = res.lines.slice();
-  if (EXTRAS && !state.use.underlay && underlayItem) lines.push({ key: 'underlay', off: true });
-  if (EXTRAS && !state.use.skirting && skirtingItem) lines.push({ key: 'skirting', off: true });
-  if (EXTRAS && skirtingItem?.needs_accessories && (!state.use.accessories || !state.use.skirting)) lines.push({ key: 'accessories', off: true });
+  if (UNDERLAY_ENABLED && !state.use.underlay && underlayItem) lines.push({ key: 'underlay', off: true });
+  if (skirtingItem?.needs_accessories && !state.use.accessories) lines.push({ key: 'accessories', off: true });
 
   $('#lines').innerHTML = '';
   for (const l of lines) {
     const li = document.createElement('li');
-    const toggle = l.key === 'laminate' ? null : (l.key === 'corners' || l.key === 'caps' ? 'accessories' : l.key);
+    const toggle = ['laminate', 'skirting'].includes(l.key) ? null : (l.key === 'corners' || l.key === 'caps' ? 'accessories' : l.key);
     if (toggle && l.key !== 'caps' && !VIEWER) {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = !l.off;
-      cb.disabled = toggle === 'accessories' && !state.use.skirting;
+      cb.setAttribute('aria-label', toggle === 'accessories' ? 'Уголки и заглушки' : NAMES[toggle]);
       cb.onchange = () => { state.use[toggle] = cb.checked; changed(); };
       li.appendChild(cb);
     } else if (toggle && !VIEWER) {
@@ -585,8 +584,8 @@ function underlayNow() {
   return catalog.underlay.find(u => u.id === id) || catalog.underlay[0];
 }
 function skirtingNow() {
-  const id = state.sk || S.skirting;
-  return catalog.skirting.find(u => u.id === id) || catalog.skirting[0];
+  const id = VIEWER ? state.sk : state.sk ?? S.skirting;
+  return catalog.skirting.find(u => u.id === id);
 }
 
 // Выбор подложки и плинтуса прямо в расчёте
@@ -599,8 +598,9 @@ function fillPicks() {
       `<option value="${u.id}"${u.id === cur?.id ? ' selected' : ''}>${esc(u.name)} — ${rub(u.price)} руб.</option>`).join('') + '</optgroup>').join('');
   };
   $('#pickUnderlay').innerHTML = opt(catalog.underlay, underlayNow());
-  $('#pickSkirting').innerHTML = opt(catalog.skirting, skirtingNow());
-  $('#picks').hidden = !EXTRAS || (!catalog.underlay.length && !catalog.skirting.length);
+  $('#pickUnderlay').parentElement.hidden = $('#setUnderlay').parentElement.hidden = !UNDERLAY_ENABLED || !catalog.underlay.length;
+  $('#pickSkirting').innerHTML = '<option value="">Без плинтуса</option>' + opt(catalog.skirting, skirtingNow());
+  $('#picks').hidden = !catalog.skirting.length && (!UNDERLAY_ENABLED || !catalog.underlay.length);
 }
 $('#pickUnderlay').onchange = e => { state.ul = e.target.value; changed(); };
 $('#pickSkirting').onchange = e => { state.sk = e.target.value; changed(); };
@@ -611,7 +611,7 @@ function lineDetail(l, decor, underlay, skirting) {
   else if (l.key === 'laminate' && l.spare != null) s += ` (${l.pcs} шт., останется ${l.spare}) · ${decor.name} ${decor.id}`;
   else if (l.key === 'laminate') s += ` (${rub(l.m2)} м²) · ${decor.name} ${decor.id}`;
   if (l.key === 'underlay') s += ` · ${underlay.name}`;
-  if (l.key === 'skirting') s += ` (нужно ${rub(l.len)} м) · ${skirting.name}`;
+  if (l.key === 'skirting') s += ` по ${rub(skirting.length_m)} м · ${skirting.name} · с запасом 5% нужно ${rub(l.len)} м`;
   return s;
 }
 
@@ -625,7 +625,7 @@ function shareUrl() {
   p.set('along', lay() ? '1' : '0');
   p.set('light', $('#dusk').value);
   p.set('r', state.rooms.map(r => [parseNum(r.length), parseNum(r.width), r.doors, r.dir === 'diag' ? 1 : 0, r.dir, r.scheme].join(',')).join(';'));
-  p.set('u', [state.use.underlay, state.use.skirting, state.use.accessories].map(Number).join(''));
+  p.set('u', [!!lastResult?.underlay, !!lastResult?.skirting, state.use.accessories].map(Number).join(''));
   if (lastResult?.underlay) p.set('ul', lastResult.underlay.id);
   if (lastResult?.skirting) p.set('sk', lastResult.skirting.id);
   p.set('w', S.waste.straight + ',' + S.waste.diagonal);
@@ -768,8 +768,8 @@ function openPromo(role) {
   $('#hideOut').checked = S.hideOut;
   $('#setUnderlay').innerHTML = catalog.underlay.map(u => `<option value="${u.id}">${esc(u.name)} — ${rub(u.price)} руб.</option>`).join('');
   $('#setUnderlay').value = S.underlay || catalog.underlay[0]?.id;
-  $('#setSkirting').innerHTML = catalog.skirting.map(u => `<option value="${u.id}">${esc(u.name)} — ${rub(u.price)} руб.</option>`).join('');
-  $('#setSkirting').value = S.skirting || catalog.skirting[0]?.id;
+  $('#setSkirting').innerHTML = '<option value="">Без плинтуса</option>' + catalog.skirting.map(u => `<option value="${u.id}">${esc(u.name)} — ${rub(u.price)} руб.</option>`).join('');
+  $('#setSkirting').value = S.skirting || '';
   $('#wasteS').value = S.waste.straight;
   $('#wasteD').value = S.waste.diagonal;
   $('#resS').value = S.reserve.straight;
@@ -789,7 +789,7 @@ $('#promoClose').onclick = () => {
 // Сохраняем сразу при изменении
 $('#hideOut').onchange = e => { S.hideOut = e.target.checked; saveSettings(); renderDecorAdmin(); };
 $('#setUnderlay').onchange = e => { S.underlay = e.target.value; saveSettings(); fillPicks(); changed(); };
-$('#setSkirting').onchange = e => { S.skirting = e.target.value; saveSettings(); fillPicks(); changed(); };
+$('#setSkirting').onchange = e => { S.skirting = e.target.value; state.sk = null; saveSettings(); fillPicks(); changed(); };
 $('#wasteS').onchange = e => { const v = parseNum(e.target.value); if (v >= 0 && v < 50) S.waste.straight = v; e.target.value = S.waste.straight; saveSettings(); };
 $('#resS').onchange = e => { const v = Math.round(parseNum(e.target.value)); if (v >= 0 && v <= 50) S.reserve = { ...S.reserve, straight: v }; e.target.value = S.reserve.straight; saveSettings(); changed(); };
 $('#resD').onchange = e => { const v = Math.round(parseNum(e.target.value)); if (v >= 0 && v <= 50) S.reserve = { ...S.reserve, diag: v }; e.target.value = S.reserve.diag; saveSettings(); changed(); };
