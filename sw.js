@@ -1,9 +1,9 @@
 // Работа без интернета. После первого открытия файлы сайта хранятся в телефоне.
 // При изменении сайта увеличить номер версии — телефоны скачают новые файлы.
 const PREFIX = 'pol-za-minutu:' + self.registration.scope + ':';
-const VERSION = PREFIX + 'v91';
-const FILES = ['./', 'index.html', 'style.css?v=91', 'calc.js?v=91', 'layout.js?v=91', 'layout-view.js?v=91', 'app.js?v=91', 'data/living/index.json', 'data/rooms.json',
-  'lib/qrcode.js?v=91', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'data/catalog.json'];
+const VERSION = PREFIX + 'v92';
+const FILES = ['./', 'index.html', 'style.css?v=92', 'calc.js?v=92', 'layout.js?v=92', 'layout-view.js?v=92', 'app.js?v=92', 'data/living/index.json', 'data/rooms.json',
+  'lib/qrcode.js?v=92', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'data/catalog.json'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' — мимо кэша браузера (там могут лежать файлы прошлой версии до 10 минут)

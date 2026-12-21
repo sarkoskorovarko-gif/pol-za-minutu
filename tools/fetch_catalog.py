@@ -87,6 +87,10 @@ def make_decor(it):
     m = re.search(r"(?<![A-Z])(E[A-Z]{2}\d{3})(?!\d)", it.get("name") or "")
     if not m:
         return None
+    board_length = num(p.get("Длина доски, мм"))
+    # Для этих артикулов в выгрузке магазина длина расходится с подтверждённой на 1 мм.
+    if m.group(1) in {"EHL135", "EHL185", "EHL158", "EHL039", "EHL032", "EHL103"}:
+        board_length = 1292
     cls = num(p.get("Класс износостойкости"))
     water = p.get("Влагостойкость", "").strip().lower()
     return {
@@ -96,7 +100,7 @@ def make_decor(it):
         "price_m2": it.get("price"),
         "pack_m2": num(p.get("Количество квадратных метров в упаковке")),
         "pack_pcs": int(num(p.get("Количество штук в упаковке")) or 0) or None,
-        "board_len_mm": num(p.get("Длина доски, мм")),
+        "board_len_mm": board_length,
         "board_w_mm": num(p.get("Ширина доски, мм")),
         "class": int(cls) if cls else None,
         "thickness_mm": num(p.get("Толщина доски, мм")),
