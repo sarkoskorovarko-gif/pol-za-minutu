@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=93">
+  <link rel="stylesheet" href="style.css?v=94">
 </head>
 <body>
   <header class="top">
@@ -24,14 +24,35 @@
   <div class="col-left">
   <div class="seg rooms-sw" id="roomSw" hidden></div>
   <div class="scene"><img id="roomImg" alt="Гостиная с выбранным полом"><img id="roomNight" class="night" alt="">
+    <canvas id="skLayer" width="1600" height="1067" hidden aria-hidden="true"></canvas>
+    <button id="skZoom" hidden>Плинтус крупно</button>
     <button id="favBtn" class="fav-btn" aria-label="В избранное">♡</button></div>
+  <div id="materialTabs" class="seg rooms-sw" hidden>
+    <button id="floorTab" aria-pressed="true" class="on">Ламинат</button>
+    <button id="skTab" aria-pressed="false">Плинтус</button>
+  </div>
+  <div class="decor-box" id="skStatus" hidden>
+    <span id="skLabel"></span><button id="skClear" class="promo-only">Убрать</button>
+  </div>
+  <section class="decor-box" id="skPanel" hidden aria-label="Подбор плинтуса">
+    <div id="skQuick"></div>
+    <div id="skRibbon" class="ribbon"></div>
+    <select id="skAll" class="big" aria-label="Все плинтусы"></select>
+    <div class="muted small">В ленте — модели с фото. Остальные можно добавить только в расчёт.</div>
+  </section>
+  <dialog id="skDialog">
+    <form method="dialog"><strong>Под окном</strong><button aria-label="Закрыть">✕</button></form>
+    <canvas id="skCloseup" width="690" height="284"></canvas>
+    <div id="skCaption"></div>
+    <small>Цвет и рисунок на фото приблизительные.</small>
+  </dialog>
   <label class="daynight" id="dayNight" hidden><span>☀️ День</span><input type="range" id="dusk" min="0" max="100" value="0" aria-label="От дня к вечеру"><span>🌙 Вечер</span></label>
   <div class="seg rooms-sw" id="laySw" hidden><button data-l="">Доски от окна</button><button data-l="x/">Вдоль окна</button></div>
   <button class="btn main" id="choiceShare" hidden>Поделиться выбором</button>
   <p class="note">Цвет на экране может отличаться. Сравните с образцом на стенде.</p>
 
   <!-- Декоры: соседи по тону, лента, ползунки, фильтры -->
-  <section class="decor-box">
+  <section class="decor-box" id="floorPanel">
     <div class="decor-now">
       <button id="lighter" class="nb" aria-label="Светлее"></button>
       <div class="decor-name"><b id="decorName">—</b><span id="decorInfo" class="muted small"></span></div>
@@ -192,10 +213,10 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=93"></script>
-  <script src="calc.js?v=93"></script>
-  <script src="layout.js?v=93"></script>
-  <script src="layout-view.js?v=93"></script>
-  <script type="module" src="app.js?v=93"></script>
+  <script src="lib/qrcode.js?v=94"></script>
+  <script src="calc.js?v=94"></script>
+  <script src="layout.js?v=94"></script>
+  <script src="layout-view.js?v=94"></script>
+  <script type="module" src="app.js?v=94"></script>
 </body>
 </html>

@@ -3832,6 +3832,17 @@
    "cap_price": 0
   },
   {
+   "id": "INTEGRA-10",
+   "name": "INTEGRA Дуб Кальвадос",
+   "price": 33.39,
+   "length_m": 2.4,
+   "height_mm": 80,
+   "color": "#a5764d",
+   "needs_accessories": false,
+   "corner_price": 0,
+   "cap_price": 0
+  },
+  {
    "id": "INTEGRA-14",
    "name": "INTEGRA Дуб орегон",
    "price": 33.39,

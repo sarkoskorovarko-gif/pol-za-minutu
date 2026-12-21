@@ -1,3 +1,4 @@
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=94';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -244,9 +245,21 @@ const nearest = (list, d) => list.includes(d.id) ? d.id
   : list.reduce((a, b) => Math.abs(lightness(byId(b)) - lightness(d)) < Math.abs(lightness(byId(a)) - lightness(d)) ? b : a);
 const lay = () => LISTS[RDIR]?.xday.length ? LAY : '';   // папка укладки для показанной комнаты
 const setSrc = (img, src) => { if (!img.src.endsWith(src)) img.src = src; };
+function syncSkirting() {
+  const item = state.use.skirting ? skirtingNow() : null;
+  updateSkirting(RDIR === 'living', VIEWER, current(), catalog.skirting, item, chooseSkirting);
+}
+function chooseSkirting(id) {
+  if (VIEWER) return;
+  state.sk = id;
+  $('#pickSkirting').value = id;
+  syncSkirting();
+  changed();
+}
 function photoFloor(d) {
   if (ROOM.length) setSrc($('#roomImg'), `data/${RDIR}/${lay()}${nearest(ROOM, d)}.jpg`);
   if (NIGHT.length) setSrc($('#roomNight'), `data/${RDIR}/${lay()}night/${nearest(NIGHT, d)}.jpg`);
+  syncSkirting();
 }
 // День → вечер ползунком: вечерняя картинка (горят торшер и люстра) плавно проявляется поверх дневной
 // Переключатель комнат: показываем только те, где есть картинки
@@ -271,6 +284,7 @@ $$('#laySw button').forEach(b => b.onclick = () => { LAY = b.dataset.l; setRoom(
 $('#dusk').oninput = () => {
   const k = $('#dusk').value / 100;
   $('#roomNight').style.opacity = k;
+  changeLight();
   if ((k > 0.5) !== evening) { evening = k > 0.5; renderFav(); }
 };
 // ================= Избранное =================
@@ -365,11 +379,16 @@ $$('[data-choose-side]').forEach(button => button.onclick = () => {
   $('#choiceShare').focus({preventScroll:true});
   $('#roomImg').scrollIntoView({block: 'center'});
 });
+function addSkirting(url) {
+  const item = state.use.skirting && skirtingNow();
+  if (RDIR === 'living' && item) url.searchParams.set('sk', item.id);
+}
 $('#choiceShare').onclick = async () => {
   const decor = current();
   const url = new URL(location.pathname, location.origin);
   url.search = new URLSearchParams({ f: decor.id, choice: '1', room: RDIR,
     along: lay() ? '1' : '0', light: $('#dusk').value }).toString();
+  addSkirting(url);
   const text = 'Выбрали ' + decor.name + ', ' + decor.id + '.';
   if (navigator.share) {
     try { await navigator.share({ text, url: url.href }); return; }
@@ -382,6 +401,7 @@ $('#cmpShare').onclick = async () => {
   url.search = new URLSearchParams({f: comparePair().join(','), compare: '1', room: RDIR,
     along: lay() ? '1' : '0', light: $('#cmpLightRow').hidden ? '0' : $('#cmpLight').value,
     split: $('#cmpSplit').value}).toString();
+  addSkirting(url);
   if (navigator.share) {
     try { await navigator.share({title: 'Сравнение полов EGGER', url: url.href}); return; }
     catch (error) { if (error.name === 'AbortError') return; }
@@ -390,14 +410,18 @@ $('#cmpShare').onclick = async () => {
 };
 
 $('#favShare').onclick = async () => {
-  const url = location.origin + location.pathname + '?f=' + FAV.join(',');
+  const url = new URL(location.pathname, location.origin);
+  url.search = new URLSearchParams({
+    f: FAV.join(','), room: RDIR, along: lay() ? '1' : '0', light: $('#dusk').value
+  }).toString();
+  addSkirting(url);
   const text = 'Понравившиеся полы EGGER:\n' + FAV.map(byId).filter(d => d.id).map(d => `• ${d.name} ${d.id} — ${rub(decorPrice(d))} руб/м²`).join('\n') + '\n\nПосмотреть в комнате: ' + url;
   if (navigator.share) { try { await navigator.share({ title: 'Избранные полы', text }); } catch (e) {} }
   else copyText(text);
 };
 const byId = id => catalog.decors.find(x => x.id === id) || {};
 // Картинка для «Поделиться»
-const photoBlob = () => fetch($(evening ? '#roomNight' : '#roomImg').src).then(r => r.blob());
+const photoBlob = () => RDIR === 'living' && state.use.skirting && skirtingNow() ? livingPhoto() : fetch($(evening ? '#roomNight' : '#roomImg').src).then(r => r.blob());
 // ================= Расчёт =================
 let lastResult = null;
 
@@ -600,10 +624,11 @@ function fillPicks() {
   $('#pickUnderlay').innerHTML = opt(catalog.underlay, underlayNow());
   $('#pickUnderlay').parentElement.hidden = $('#setUnderlay').parentElement.hidden = !UNDERLAY_ENABLED || !catalog.underlay.length;
   $('#pickSkirting').innerHTML = '<option value="">Без плинтуса</option>' + opt(catalog.skirting, skirtingNow());
+  if (current()) syncSkirting();
   $('#picks').hidden = !catalog.skirting.length && (!UNDERLAY_ENABLED || !catalog.underlay.length);
 }
 $('#pickUnderlay').onchange = e => { state.ul = e.target.value; changed(); };
-$('#pickSkirting').onchange = e => { state.sk = e.target.value; changed(); };
+$('#pickSkirting').onchange = e => chooseSkirting(e.target.value);
 
 function lineDetail(l, decor, underlay, skirting) {
   let s = `${l.qty} ${l.unit}`;
@@ -894,6 +919,7 @@ $('#importFile').onchange = async e => {
 // ================= Режим просмотра по ссылке =================
 function applyViewerParams() {
   document.body.classList.add('viewer');
+  if (params.get('sk')) state.sk = params.get('sk');
   if (!params.has('d')) {                                  // ссылка «избранное»: только подборка полов
     $('#viewerBar').hidden = false;
     $('#viewerBar').textContent = params.get('choice') === '1' && SENT.size === 1 ? 'Выбранный пол' : 'Подборка полов для вас';
@@ -910,7 +936,6 @@ function applyViewerParams() {
   if (rs !== undefined && rs !== '' && +rs >= 0) state.reserve = +rs;
   if (pk) S.sellBy = pk === '1' ? 'pack' : 'pcs';
   if (params.get('ul')) S.underlay = state.ul = params.get('ul');
-  if (params.get('sk')) S.skirting = state.sk = params.get('sk');
   state.number = params.get('n') || state.number;
   state.decorId = catalog.decors.some(x => x.id === params.get('d')) ? params.get('d') : null;   // левый код в ссылке — не пустой декор
   // Цена — та, что была в расчёте у промоутера
