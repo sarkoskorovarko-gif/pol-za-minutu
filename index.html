@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=94">
+  <link rel="stylesheet" href="style.css?v=95">
 </head>
 <body>
   <header class="top">
@@ -101,6 +101,13 @@
         <label>Подложка<select id="pickUnderlay" class="big"></select></label>
         <label>Плинтус<select id="pickSkirting" class="big"></select></label>
       </div>
+      <div id="fitNote" class="small" hidden></div>
+      <details id="fitBox" class="promo-only" hidden>
+        <summary>Уголки, соединители и заглушки</summary>
+        <p class="small">На все комнаты, в штуках. Для прямоугольника берём 4 внутренних угла, на дверь — 2 заглушки. Стыки считаем по участкам стен. Двери по 90 см размещаем равномерно, начиная с длинной стены. Уточните количество по замеру и раскрою.</p>
+        <div id="fitFields"></div>
+        <button type="button" id="fitReset">Вернуть автоматический расчёт</button>
+      </details>
       <ul id="lines" class="lines"></ul>
       <p class="muted small">Цены Материка на <span id="updated"></span>. Проверьте цену на кассе.</p>
       <div class="actions promo-only">
@@ -213,10 +220,10 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=94"></script>
-  <script src="calc.js?v=94"></script>
-  <script src="layout.js?v=94"></script>
-  <script src="layout-view.js?v=94"></script>
-  <script type="module" src="app.js?v=94"></script>
+  <script src="lib/qrcode.js?v=95"></script>
+  <script src="calc.js?v=95"></script>
+  <script src="layout.js?v=95"></script>
+  <script src="layout-view.js?v=95"></script>
+  <script type="module" src="app.js?v=95"></script>
 </body>
 </html>

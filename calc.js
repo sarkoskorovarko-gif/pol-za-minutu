@@ -1,3 +1,30 @@
+// Минск, 23.12.2026, https://diy.by/ugolki-zaglushki-soediniteli-dlya-plintusa/
+// Только проверенные артикулы. Цена за две детали, для заглушек — Л+П.
+const fittingPrices = new Map();
+for (const [price, ids, jointPrice = price] of [
+  [3.90, '55.229 55.230 55.253 55.251 55.208 55.415 55.267 55.206 55.210 55.007 55.213 55.001 55.252 55.218'],
+  [3.69, '55.291 55.216'],
+  [6.29, '70.001 70.211 70.291 70.187 70.213 70.186 70.274 70.033 70.221 70.352 70.296 70.265 70.253 70.255 70.294'],
+  [7.39, '85.001 85.001-G 85.265 85.253 85.255 85.303 85.294 85.229 85.002 85.210'],
+  [6.99, '80.001 80.204 80.220 80.224 80.435 80.421 80.100 80.219 80.424 80.063 80.406 80.401 80.270 80.438 80.437 80.217', 4.99],
+  [4.99, '70.01 70.02 70.25'], [5.99, '70.19 70.135'], [3.99, '60.04']
+]) {
+  for (const id of ids.split(' ')) fittingPrices.set(id, { corners: price, outer: price, joints: jointPrice, caps: jointPrice });
+}
+const fittingPending = { '80.001': ['joints'], '70.19': ['corners','outer','caps'], '70.135': ['corners'] };
+
+function wallJoints(room, board) {
+  const long = Math.max(room.length, room.width), short = Math.min(room.length, room.width);
+  const joints = span => Math.max(0, Math.ceil(span / board - 1e-9) - 1);
+  // Проёмы распределяем равномерно, сначала по длинной стене.
+  let doors = room.doors;
+  return [long, long, short, short].reduce((sum, wall) => {
+    const n = Math.min(doors, Math.floor(wall / DOOR_WIDTH_M + 1e-9));
+    doors -= n;
+    return sum + (n + 1) * joints((wall - n * DOOR_WIDTH_M) / (n + 1));
+  }, 0);
+}
+
 // Расчёт материалов по SPEC, раздел 5.1 D. Только формулы, без интерфейса,
 // чтобы их можно было проверить отдельно (tools/test_calc.js).
 
@@ -64,13 +91,25 @@ function calculate(rooms, decor, underlay, skirting, waste) {
   if (skirting) {
     const n = Math.ceil(skirtingLen / skirting.length_m - 1e-9);
     res.lines.push({ key: 'skirting', qty: n, unit: 'шт.', len: money(skirtingLen), sum: money(n * skirting.price) });
-    if (skirting.needs_accessories) {
-      res.lines.push({ key: 'corners', qty: corners, unit: 'шт.', sum: money(corners * skirting.corner_price) });
-      res.lines.push({ key: 'caps', qty: caps, unit: 'шт.', sum: money(caps * skirting.cap_price) });
+    const prices = fittingPrices.get(skirting.id);
+    if (skirting.fittings !== false && (prices || skirting.needs_accessories || skirting.fittings)) {
+      const auto = { corners, outer: 0, joints: rooms.reduce((s,r) => s + wallJoints(r, skirting.length_m), 0), caps };
+      res.fittings = [];
+      for (const [key, count] of Object.entries(auto)) {
+        const qty = skirting.counts?.[key] ?? count;
+        const pack = prices ? 2 : 1;
+        const price = prices?.[key] ?? skirting.manualPrices?.[key] ?? ({ corners: skirting.corner_price, caps: skirting.cap_price }[key] || null);
+        const packs = Math.ceil(qty / pack);
+        const row = { key, qty, unit: 'шт.', packs, pack, price, pending: fittingPending[skirting.id]?.includes(key),
+          sum: price == null ? null : money(packs * price) };
+        res.fittings.push(row);
+        if (qty) res.lines.push(row);
+      }
+      res.partial = res.lines.some(l => l.sum == null);
     }
   }
 
-  res.total = money(res.lines.reduce((t, l) => t + l.sum, 0));
+  res.total = money(res.lines.reduce((t, l) => t + (l.sum ?? 0), 0));
   return res;
 }
 

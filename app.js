@@ -1,4 +1,4 @@
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=94';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=95';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -7,7 +7,7 @@ const rub = x => x.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFr
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const NAMES = { laminate: 'Ламинат', underlay: 'Подложка', skirting: 'Плинтус',
-                corners: 'Уголки внутренние', caps: 'Заглушки' };
+                corners: 'Внутренние уголки', outer: 'Наружные уголки', joints: 'Соединители', caps: 'Заглушки' };
 const COLOR_GROUPS = ['светлый', 'бежевый', 'серый', 'коричневый', 'тёмный'];
 const BADGES = { hit: 'Хит', sale: 'Акция', new: 'Новинка' };
 
@@ -430,6 +430,52 @@ function changed() {
   update();
 }
 
+const fitKeys = ['corners','outer','joints','caps'];
+let fitCounts = {}, fitPrices = {}, priceModel, fitPlan;
+function setFitPrice(key, value) {
+  const num = parseNum(value);
+  if (/^\d{1,5}([.,]\d{1,2})?$/.test(value) && num > 0) fitPrices[key] = num;
+  else delete fitPrices[key];
+}
+function setFit(key, value) {
+  if (/^\d{1,4}$/.test(value)) fitCounts[key] = Number(value);
+  else delete fitCounts[key];
+}
+for (const key of fitKeys) {
+  const label = document.createElement('div');
+  label.append(Object.assign(document.createElement('span'), { textContent: NAMES[key] }));
+  const input = document.createElement('input');
+  input.id = 'fit-' + key;
+  input.inputMode = 'numeric';
+  input.maxLength = 4;
+  input.oninput = () => {
+    input.value = input.value.replace(/\D/g, '');
+    setFit(key, input.value);
+    changed();
+  };
+  input.onblur = () => { if (!input.value) input.value = lastResult?.res.fittings?.find(row => row.key === key)?.qty ?? ''; };
+  input.setAttribute('aria-label', NAMES[key] + ', шт.');
+  const price = document.createElement('input');
+  price.id = 'cost-' + key;
+  price.inputMode = 'decimal';
+  price.maxLength = 8;
+  price.placeholder = 'р./шт.';
+  price.setAttribute('aria-label', NAMES[key] + ', цена за штуку');
+  price.oninput = () => { setFitPrice(key, price.value); changed(); };
+  price.onblur = () => { price.value = fitPrices[key] ?? ''; };
+  label.append(input, price);
+  $('#fitFields').append(label);
+}
+$('#fitReset').onclick = () => { fitCounts = {}; changed(); };
+function fittingNote(res) {
+  if (!res.fittings) return '';
+  const manual = Object.keys(fitCounts).length;
+  return (res.fittings[0].pack === 2 ? 'Цены фурнитуры на 23.12.2026. ' :
+    'Совместимость не подтверждена. ' + (Object.keys(fitPrices).length ? 'Цены фурнитуры введены вручную. ' : '')) +
+    (res.partial ? 'Неполная сумма. Позиции без цены не включены. ' : '') +
+    (manual ? 'Количество фурнитуры скорректировано вручную.' : 'Фурнитура рассчитана ориентировочно по размерам комнат.');
+}
+
 function update() {
   document.querySelectorAll('.room').forEach((el, i) => {
     const r = state.rooms[i], n = roomNums(r);
@@ -443,6 +489,7 @@ function update() {
   const d = catalog && current();
   lastResult = null;
   if (!d || rooms.some(r => !r)) {
+    $('#fitBox').hidden = $('#fitNote').hidden = true;
     $('#total').textContent = '—';
     $('#calcInfo').textContent = 'Введите длину и ширину каждой комнаты';
     $('#lines').innerHTML = ''; $('#layoutBox').innerHTML = '<p class="muted small">Введите размеры комнаты — здесь появится раскладка досок.</p>';
@@ -453,7 +500,12 @@ function update() {
   const underlayItem = underlayNow(), skirtingItem = skirtingNow();
   const underlay = UNDERLAY_ENABLED && state.use.underlay && underlayItem ? underlayItem : null;
   const skirting = state.use.skirting && skirtingItem ? { ...skirtingItem } : null;
-  if (skirting && !state.use.accessories) skirting.needs_accessories = false;
+  const plan = rooms.map(r => [r.length,r.width,r.doors].join(',')).join(';');
+  if (fitPlan && fitPlan !== plan) fitCounts = {};
+  fitPlan = plan;
+  if (priceModel && priceModel !== skirting?.id) fitPrices = {};
+  priceModel = skirting?.id;
+  if (skirting) Object.assign(skirting, { fittings: state.use.accessories, counts: fitCounts, manualPrices: fitPrices });
   const waste = { straight: S.waste.straight / 100, diagonal: S.waste.diagonal / 100 };
 
   // Точная раскладка (прямая укладка): число досок по рядам; диагональ — по запасу в %
@@ -466,6 +518,18 @@ function update() {
     decor.sell_by = S.sellBy;
   }
   const res = calculate(rooms, decor, underlay, skirting, waste);
+  $('#fitBox').hidden = VIEWER || !res.fittings;
+  $('#fitNote').hidden = !res.fittings;
+  if (res.fittings) {
+    $('#fitNote').textContent = fittingNote(res);
+    for (const row of res.fittings) {
+      const input = $('#fit-' + row.key);
+      const price = $('#cost-' + row.key);
+      price.hidden = row.pack === 2;
+      if (document.activeElement !== price) price.value = fitPrices[row.key] ?? '';
+      if (document.activeElement !== input) input.value = row.qty;
+    }
+  }
   renderLayouts(plans, rooms, decor, res.lines[0]);
   lastResult = { res, decor, underlay, skirting };
   $('#total').textContent = rub(res.total);
@@ -474,17 +538,17 @@ function update() {
   // Строки. Снятые галочкой — серым, чтобы можно было вернуть
   const lines = res.lines.slice();
   if (UNDERLAY_ENABLED && !state.use.underlay && underlayItem) lines.push({ key: 'underlay', off: true });
-  if (skirtingItem?.needs_accessories && !state.use.accessories) lines.push({ key: 'accessories', off: true });
+  if (skirting && !state.use.accessories) lines.push({ key: 'accessories', off: true });
 
   $('#lines').innerHTML = '';
   for (const l of lines) {
     const li = document.createElement('li');
-    const toggle = ['laminate', 'skirting'].includes(l.key) ? null : (l.key === 'corners' || l.key === 'caps' ? 'accessories' : l.key);
-    if (toggle && l.key !== 'caps' && !VIEWER) {
+    const toggle = ['laminate', 'skirting'].includes(l.key) ? null : (fitKeys.includes(l.key) ? 'accessories' : l.key);
+    if (toggle && (!l.pack || l === lines.find(x => x.pack)) && !VIEWER) {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = !l.off;
-      cb.setAttribute('aria-label', toggle === 'accessories' ? 'Уголки и заглушки' : NAMES[toggle]);
+      cb.setAttribute('aria-label', toggle === 'accessories' ? 'Вся фурнитура плинтуса' : NAMES[toggle]);
       cb.onchange = () => { state.use[toggle] = cb.checked; changed(); };
       li.appendChild(cb);
     } else if (toggle && !VIEWER) {
@@ -494,13 +558,13 @@ function update() {
     name.className = 'name';
     if (l.off) {
       if (VIEWER) continue;
-      name.textContent = l.key === 'accessories' ? 'Уголки и заглушки' : NAMES[l.key];
+      name.textContent = l.key === 'accessories' ? 'Вся фурнитура плинтуса' : NAMES[l.key];
       li.classList.add('off');
       li.appendChild(name);
     } else {
       name.innerHTML = `<b>${NAMES[l.key]}</b><br><span class="muted small">${esc(lineDetail(l, decor, underlay, skirting))}</span>`;
       li.appendChild(name);
-      li.appendChild(Object.assign(document.createElement('span'), { className: 'sum', textContent: rub(l.sum) }));
+      li.appendChild(Object.assign(document.createElement('span'), { className: 'sum', textContent: l.sum == null ? 'Нет цены' : rub(l.sum) }));
     }
     $('#lines').appendChild(li);
   }
@@ -637,6 +701,8 @@ function lineDetail(l, decor, underlay, skirting) {
   else if (l.key === 'laminate') s += ` (${rub(l.m2)} м²) · ${decor.name} ${decor.id}`;
   if (l.key === 'underlay') s += ` · ${underlay.name}`;
   if (l.key === 'skirting') s += ` по ${rub(skirting.length_m)} м · ${skirting.name} · с запасом 5% нужно ${rub(l.len)} м`;
+  if (l.pack === 1 && l.price != null) s += ' × ' + rub(l.price) + ' руб.';
+  if (l.pack === 2) s += ' · ' + l.packs + ' уп. ' + (l.key === 'caps' ? '(Л+П)' : 'по 2 шт.') + ' × ' + rub(l.price) + ' руб.' + (l.pending ? ' · ожидается поставка' : '');
   return s;
 }
 
@@ -653,6 +719,8 @@ function shareUrl() {
   p.set('u', [!!lastResult?.underlay, !!lastResult?.skirting, state.use.accessories].map(Number).join(''));
   if (lastResult?.underlay) p.set('ul', lastResult.underlay.id);
   if (lastResult?.skirting) p.set('sk', lastResult.skirting.id);
+  if (lastResult?.res.fittings && Object.keys(fitCounts).length) p.set('fc', fitKeys.map(k => fitCounts[k] ?? '').join(','));
+  if (lastResult?.res.fittings && Object.keys(fitPrices).length) p.set('fp', fitKeys.map(k => fitPrices[k] ?? '').join(','));
   p.set('w', S.waste.straight + ',' + S.waste.diagonal);
   p.set('rs', reserveNow() + ',' + (S.sellBy === 'pack' ? 1 : 0));
   p.set('n', state.number);
@@ -667,8 +735,9 @@ function shareText() {
   const out = [`Расчёт пола № ${state.number}`, `Ламинат EGGER: ${decor.name} (${decor.id})`,
     `Площадь: ${rub(res.area)} м²`, ''];
   if (res.boards) out.push(`Нужно купить ${purchaseText(res.lines[0])}: ${pl(decor.boards_floor, 'доска уйдёт', 'доски уйдут', 'досок уйдёт')} на пол, ещё ${decor.boards_reserve} — запас на случай скола или ошибки при резке.`, '');
-  for (const l of res.lines) out.push(`${NAMES[l.key]}: ${lineDetail(l, decor, underlay, skirting)} — ${rub(l.sum)} руб.`);
-  out.push('', `ИТОГО: ${rub(res.total)} руб.`, `Цены магазина «Материк» на ${$('#updated').textContent}.`);
+  for (const l of res.lines) out.push(`${NAMES[l.key]}: ${lineDetail(l, decor, underlay, skirting)} — ${l.sum == null ? 'цена не учтена' : rub(l.sum) + ' руб.'}`);
+  if (res.fittings) out.push(fittingNote(res));
+  out.push('', `${res.partial ? 'ПРОМЕЖУТОЧНАЯ СУММА' : 'ИТОГО'}: ${rub(res.total)} руб.`, `Цена ламината в «Материке» на ${$('#updated').textContent}.`);
   if (decor.price_date) out.push(estimateNote(decor));
   if (S.name || S.phone) out.push(`Консультант EGGER: ${[S.name, S.phone].filter(Boolean).join(', ')}`);
   out.push('', 'Посмотреть расчёт и пол в комнате:', shareUrl());
@@ -920,6 +989,10 @@ $('#importFile').onchange = async e => {
 function applyViewerParams() {
   document.body.classList.add('viewer');
   if (params.get('sk')) state.sk = params.get('sk');
+  const fp = (params.get('fp') || '').split(',');
+  if (fp.length === 4) fitKeys.forEach((key,i) => setFitPrice(key, fp[i]));
+  const fc = (params.get('fc') || '').split(',');
+  if (fc.length === 4) fitKeys.forEach((key,i) => setFit(key, fc[i]));
   if (!params.has('d')) {                                  // ссылка «избранное»: только подборка полов
     $('#viewerBar').hidden = false;
     $('#viewerBar').textContent = params.get('choice') === '1' && SENT.size === 1 ? 'Выбранный пол' : 'Подборка полов для вас';
@@ -999,6 +1072,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 // Размер комнаты всегда с нуля: браузер при «назад»/обновлении подставлял прошлые цифры
 addEventListener('pageshow', e => {
   if (VIEWER) return;
+  fitCounts = {}; fitPrices = {};
   state.rooms = [{ length: '', width: '', doors: 1, dir: 'long', scheme: 'deck' }]; state.reserve = null;
   if (catalog) renderRooms();
 });

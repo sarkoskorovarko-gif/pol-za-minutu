@@ -45,5 +45,24 @@ for (const t of tests) {
   console.log((ok ? 'OK    ' : 'ОШИБКА') + ' ' + t.name + ' → итого ' + r.total + ' руб.');
   if (!ok) console.log('   ждали', t.expect, '\n   вышло', got);
 }
+const assert = require('node:assert/strict');
+const profiles = require('../data/catalog.json').skirting;
+const room = {length:5,width:4,doors:1,diagonal:false};
+const estimate = (id, opts = {}, rooms = [room]) =>
+  calculate(rooms, decor, null, {...profiles.find(x => x.id === id), fittings:true, ...opts}, waste);
+const row = (result,key) => result.fittings.find(l => l.key === key);
+const basic = estimate('55.001');
+assert.equal(row(basic,'joints').qty,4);
+assert.equal(row(basic,'caps').packs,1);
+assert.equal(row(basic,'corners').sum,7.8);
+assert.equal(row(estimate('80.001'),'corners').price,6.99);
+assert.equal(row(estimate('80.001'),'joints').price,4.99);
+assert.equal(row(estimate('70.291',{counts:{outer:3}}),'outer').sum,12.58);
+assert.equal(row(estimate('55.001',{},[room,room]),'joints').qty,8);
+assert.equal(row(estimate('55.001',{},[{...room,length:4.4,width:2.2,doors:0}]),'joints').qty,2);
+assert.equal(estimate('INTEGRA-10').partial,true);
+assert.equal(estimate('INTEGRA-10',{manualPrices:{corners:1,joints:2,caps:3}}).partial,false);
+assert.equal(estimate('55.001',{fittings:false}).fittings,undefined);
+assert.equal(profiles.filter(x=>!estimate(x.id).partial).length,63);
 console.log(fails ? `\nОшибок: ${fails}` : '\nВсе расчёты совпали с ручными.');
 process.exit(fails ? 1 : 0);
