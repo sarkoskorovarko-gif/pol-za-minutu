@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=96">
+  <link rel="stylesheet" href="style.css?v=97">
 </head>
 <body>
   <header class="top">
@@ -25,6 +25,9 @@
   <div class="seg rooms-sw" id="roomSw" hidden></div>
   <div class="scene"><img id="roomImg" alt="Гостиная с выбранным полом"><img id="roomNight" class="night" alt="">
     <canvas id="skLayer" width="1600" height="1067" hidden aria-hidden="true"></canvas>
+    <button id="floorZoom" aria-haspopup="dialog" disabled>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg>Пол крупно
+    </button>
     <button id="skZoom" hidden>Плинтус крупно</button>
     <button id="favBtn" class="fav-btn" aria-label="В избранное">♡</button></div>
   <div id="materialTabs" class="seg rooms-sw" hidden>
@@ -199,6 +202,17 @@
     </div>
   </div>
 
+  <dialog id="floorView" aria-labelledby="zoomTitle">
+    <header><strong id="zoomTitle"></strong><button id="zoomClose" aria-label="Закрыть фото" autofocus>×</button></header>
+    <div id="zoomStage"><div id="zoomPicture"></div></div>
+    <footer>
+      <button id="zoomOut" aria-label="Уменьшить">−</button>
+      <output id="zoomLevel" aria-live="polite"></output>
+      <button id="zoomIn" aria-label="Увеличить">+</button>
+      <button id="zoomFit">Весь кадр</button>
+    </footer>
+  </dialog>
+
   <template id="roomTpl">
     <div class="room">
       <div class="room-head"><b class="room-title"></b><button class="del" title="Удалить комнату">✕</button></div>
@@ -250,11 +264,11 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=96"></script>
-  <script src="room-plan.js?v=96"></script>
-  <script src="calc.js?v=96"></script>
-  <script src="layout.js?v=96"></script>
-  <script src="layout-view.js?v=96"></script>
-  <script type="module" src="app.js?v=96"></script>
+  <script src="lib/qrcode.js?v=97"></script>
+  <script src="room-plan.js?v=97"></script>
+  <script src="calc.js?v=97"></script>
+  <script src="layout.js?v=97"></script>
+  <script src="layout-view.js?v=97"></script>
+  <script type="module" src="app.js?v=97"></script>
 </body>
 </html>

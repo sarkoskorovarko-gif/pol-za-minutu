@@ -1,4 +1,4 @@
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=96';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=97';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -410,6 +410,104 @@ function photoFloor(d) {
 }
 // День → вечер ползунком: вечерняя картинка (горят торшер и люстра) плавно проявляется поверх дневной
 // Переключатель комнат: показываем только те, где есть картинки
+function initFloorZoom() {
+  const view = $('#floorView'), stage = $('#zoomStage'), picture = $('#zoomPicture');
+  const day = $('#roomImg'), layer = $('#skLayer'), open = $('#floorZoom');
+  const levels = [1, 1.5, 2, 3, 4, 5, 6];
+  let index = 0, x = 0.5, y = 0.8, drag = null;
+  const ready = () => { open.disabled = !day.complete || !day.naturalWidth; };
+  day.addEventListener('load', ready);
+  day.addEventListener('error', ready);
+  ready();
+
+  function paint() {
+    if (!view.open) return;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    const factor = Math.min(w/day.naturalWidth, h/day.naturalHeight) * levels[index];
+    const width = day.naturalWidth * factor, height = day.naturalHeight * factor;
+    // Центр в долях кадра сохраняет выбранную область при зуме и повороте экрана.
+    const clamp = (v, size, frame) => {
+      const margin = Math.min(0.5, frame/(2*size));
+      return Math.max(margin, Math.min(1-margin, v));
+    };
+    if (width > w) x = clamp(x,width,w);
+    if (height > h) y = clamp(y,height,h);
+    const left = w/2 - width*clamp(x,width,w), top = h/2 - height*clamp(y,height,h);
+    Object.assign(picture.style, {width:width+'px',height:height+'px',transform:'translate('+left+'px,'+top+'px)'});
+    stage.classList.toggle('enlarged', index>0);
+    $('#zoomLevel').value = levels[index].toLocaleString('ru-RU')+'×';
+    $('#zoomOut').disabled = index===0;
+    $('#zoomIn').disabled = index===levels.length-1;
+    $('#zoomFit').textContent = index ? 'Весь кадр' : 'Пол крупно';
+  }
+  function focusFloor() {
+    index = stage.clientHeight > stage.clientWidth ? 5 : 3;
+    x = ({living:0.11, kitchen:0.44, bedroom:0.25, nursery:0.51})[RDIR] ?? 0.5;
+    y = 1;
+    paint();
+  }
+  function step(delta) {
+    const keepBottom = picture.getBoundingClientRect().bottom <= stage.getBoundingClientRect().bottom+1;
+    index = Math.max(0, Math.min(levels.length-1, index+delta));
+    if (delta>0 && keepBottom) y=1;
+    if (!index) { x=0.5; y=0.82; }
+    paint();
+  }
+  open.onclick = () => {
+    if (!day.complete || !day.naturalWidth) return;
+    const d = current();
+    $('#zoomTitle').textContent = d.name+' · '+d.id;
+    const copy = img => {
+      const node = img.cloneNode(false);
+      node.removeAttribute('id');
+      node.draggable = false;
+      return node;
+    };
+    // Живой слой плинтуса обновится даже при открытии во время загрузки.
+    picture.replaceChildren(copy(day),copy($('#roomNight')),layer);
+    view.showModal();
+    focusFloor();
+  };
+  $('#zoomClose').onclick = () => view.close();
+  view.onclose = () => {
+    open.before(layer);
+    picture.replaceChildren();
+    drag = null;
+  };
+  $('#zoomFit').onclick = () => index ? step(-index) : focusFloor();
+  $('#zoomIn').onclick = () => step(1);
+  $('#zoomOut').onclick = () => step(-1);
+  stage.onpointerdown = e => {
+    if (!index || !e.isPrimary || e.button!==0) return;
+    stage.setPointerCapture(e.pointerId);
+    drag = {id:e.pointerId,x:e.clientX,y:e.clientY};
+  };
+  stage.onpointermove = e => {
+    if (drag?.id!==e.pointerId) return;
+    x -= (e.clientX-drag.x)/picture.offsetWidth;
+    y -= (e.clientY-drag.y)/picture.offsetHeight;
+    drag.x=e.clientX; drag.y=e.clientY;
+    if (picture.offsetWidth<=stage.clientWidth) x=0.5;
+    if (picture.offsetHeight<=stage.clientHeight) y=0.82;
+    paint();
+  };
+  stage.onlostpointercapture = () => { drag=null; };
+  view.onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['+','=','-'].includes(e.key)) step(e.key==='-'?-1:1);
+    else if (e.key.startsWith('Arrow')) {
+      if (e.key==='ArrowLeft') x-=0.08;
+      if (e.key==='ArrowRight') x+=0.08;
+      if (e.key==='ArrowUp') y-=0.08;
+      if (e.key==='ArrowDown') y+=0.08;
+      paint();
+    } else return;
+    e.preventDefault();
+  };
+  new ResizeObserver(paint).observe(stage);
+}
+initFloorZoom();
+
 function renderRoomSw() {
   const have = ROOMS.filter(([r]) => LISTS[r]?.day.length);
   $('#roomSw').hidden = have.length < 2;
