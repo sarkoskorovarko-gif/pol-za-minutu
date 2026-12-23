@@ -1,4 +1,4 @@
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=98';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=99';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -192,7 +192,7 @@ $('#waterOnly').onchange = e => { state.filter.water = e.target.checked; renderR
 function bindPlan(el,r) {
   const find=s=>el.querySelector(s);
   const mode=r.mode || 'rect';
-  if(VIEWER && mode==='area' && r.run) find('.by-area details').open=true;
+
   el.querySelectorAll('.modes button').forEach(b=>{
     b.classList.toggle('on',b.dataset.mode===mode);
     b.onclick=()=>{r.mode=b.dataset.mode;renderRooms();};
@@ -207,16 +207,10 @@ function bindPlan(el,r) {
   find('.by-area').hidden=mode!=='area';
   find('.sketch').hidden=mode!=='draw';
   if(mode==='area') {
-    r.parts??=[];
-    for (const key of ['area','run']) {
-      const field=find('.by-'+key+'-input');
-      field.value=r[key]||'';
-      field.oninput=()=>{r[key]=field.value;changed();};
-    }
-    el.querySelectorAll('.part-count').forEach((input,i)=>{
-      input.value=r.parts[i]??'';
-      input.oninput=()=>{input.value=input.value.replace(/\D/g,'');r.parts[i]=input.value;changed();};
-    });
+    const field=find('.by-area-input');
+    field.value=r.area||'';
+    field.oninput=()=>{r.area=field.value;changed();};
+    if (VIEWER && r.run) find('.area-info').textContent='Под плинтус '+r.run+' м';
   }
   if(mode!=='draw') return;
   const svg=find('svg'), status=find('.draw-status'), wall=find('.wall-choice');
@@ -676,7 +670,8 @@ function changed() {
 }
 
 const fitKeys = ['corners','outer','joints','caps'];
-let fitCounts = {}, fitPrices = {}, priceModel, fitPlan;
+const fitCounts = {}, fitPrices = {};
+const legacyEstimate = VIEWER && !params.has('cut');
 function setFitPrice(key, value) {
   const num = parseNum(value);
   if (/^\d{1,5}([.,]\d{1,2})?$/.test(value) && num > 0) fitPrices[key] = num;
@@ -686,42 +681,35 @@ function setFit(key, value) {
   if (/^\d{1,4}$/.test(value)) fitCounts[key] = Number(value);
   else delete fitCounts[key];
 }
-for (const key of fitKeys) {
-  const label = document.createElement('div');
-  label.append(Object.assign(document.createElement('span'), { textContent: NAMES[key] }));
-  const input = document.createElement('input');
-  input.id = 'fit-' + key;
-  input.inputMode = 'numeric';
-  input.maxLength = 4;
-  input.oninput = () => {
-    input.value = input.value.replace(/\D/g, '');
-    setFit(key, input.value);
-    changed();
-  };
-  input.onblur = () => { if (!input.value) input.value = lastResult?.res.fittings?.find(row => row.key === key)?.qty ?? ''; };
-  input.setAttribute('aria-label', NAMES[key] + ', шт.');
-  const price = document.createElement('input');
-  price.id = 'cost-' + key;
-  price.inputMode = 'decimal';
-  price.maxLength = 8;
-  price.placeholder = 'р./шт.';
-  price.setAttribute('aria-label', NAMES[key] + ', цена за штуку');
-  price.oninput = () => { setFitPrice(key, price.value); changed(); };
-  price.onblur = () => { price.value = fitPrices[key] ?? ''; };
-  label.append(input, price);
-  $('#fitFields').append(label);
-}
-$('#fitReset').onclick = () => { fitCounts = {}; changed(); };
 function fittingNote(res) {
-  if (res.missingRun) return 'Плинтус и фурнитура не включены. Введите длину без проёмов в разделе «Плинтус по замерам» для каждой комнаты.';
-  if (res.missingParts) return 'Сумма неполная. Заполните все четыре количества в разделе «Плинтус по замерам».';
+  if (res.missingRun) return 'Без плинтуса и фурнитуры. Укажите размеры или нарисуйте контур каждой комнаты.';
+  if (res.missingParts) return 'В старой смете указана не вся фурнитура.';
   if (!res.fittings) return '';
-  const manual = Object.keys(fitCounts).length;
-  return (res.fittings[0].pack === 2 ? 'Цены фурнитуры на 23.12.2026. ' :
-    'Совместимость не подтверждена. ' + (Object.keys(fitPrices).length ? 'Цены фурнитуры введены вручную. ' : '')) +
-    (res.partial ? 'Неполная сумма. Позиции без цены не включены. ' : '') +
-    (manual ? 'Количество фурнитуры скорректировано вручную.' : state.rooms.every(r=>r.mode==='area')
-      ? 'Фурнитура по введённым замерам.' : 'Количество соединителей уточните по раскрою.');
+  const note = [];
+  if (legacyEstimate) note.push('Сохранённый расчёт по прежней методике.');
+  if (res.partial) note.push('Совместимость фурнитуры не подтверждена. Позиции без цены в сумму не входят.');
+  if (res.estimatedDoors) note.push('Двери по 90 см распределены от длинной стены. Для точного положения укажите их на рисунке.');
+  if (res.skPlan) note.push('Количество соединителей по раскрою.');
+  return note.join(' ');
+}
+
+function renderSkCuts(res) {
+  const box=$('#fitBox'), plan=res.skPlan;
+  box.hidden=!plan;
+  if (!plan) return;
+  const list=$('#fitFields');
+  list.replaceChildren();
+  const grouped=new Map();
+  for(const cuts of plan.boards) {
+    const key=cuts.map(c=>c.mm).join(' + ');
+    grouped.set(key,(grouped.get(key)||0)+1);
+  }
+  for(const [key,count] of grouped){
+    const row=document.createElement('li');
+    row.textContent=count+' шт. × ('+key+') мм';
+    list.append(row);
+  }
+  $('#fitSpare').textContent='Целых планок в запасе — '+(plan.qty-plan.boards.length)+'. Пропил между деталями 3 мм.';
 }
 
 function update() {
@@ -738,6 +726,7 @@ function update() {
   lastResult = null;
   if (!d || rooms.some(r => !r)) {
     $('#fitBox').hidden = $('#fitNote').hidden = true;
+    $('#totalLabel').textContent='';
     $('#total').textContent = '—';
     $('#calcInfo').textContent = 'Проверьте размеры, площадь или контур каждой комнаты';
     $('#lines').innerHTML = ''; $('#layoutBox').innerHTML = '<p class="muted small">Заполните данные комнаты для расчёта.</p>';
@@ -748,12 +737,8 @@ function update() {
   const underlayItem = underlayNow(), skirtingItem = skirtingNow();
   const underlay = UNDERLAY_ENABLED && state.use.underlay && underlayItem ? underlayItem : null;
   const skirting = state.use.skirting && skirtingItem ? { ...skirtingItem } : null;
-  const plan = JSON.stringify(rooms.map(({dir,scheme,diagonal,...geometry}) => geometry));
-  if (fitPlan && fitPlan !== plan) fitCounts = {};
-  fitPlan = plan;
-  if (priceModel && priceModel !== skirting?.id) fitPrices = {};
-  priceModel = skirting?.id;
-  if (skirting) Object.assign(skirting, { fittings: state.use.accessories, counts: fitCounts, manualPrices: fitPrices });
+  if (skirting) Object.assign(skirting,{fittings:state.use.accessories,legacy:legacyEstimate,
+    counts:legacyEstimate ? fitCounts : undefined, manualPrices:legacyEstimate ? fitPrices : undefined});
   const waste = { straight: S.waste.straight / 100, diagonal: S.waste.diagonal / 100 };
 
   // Точная раскладка (прямая укладка): число досок по рядам; диагональ — по запасу в %
@@ -766,22 +751,13 @@ function update() {
     decor.sell_by = S.sellBy;
   }
   const res = calculate(rooms, decor, underlay, skirting, waste);
-  $('#fitBox').hidden = VIEWER || !res.fittings;
+  renderSkCuts(res);
   $('#fitNote').textContent = fittingNote(res);
   $('#fitNote').hidden = !fittingNote(res);
-  if (res.missingRun || res.missingParts) $$('.by-area:not([hidden]) details').forEach(el=>el.open=true);
-  if (res.fittings) {
-    for (const row of res.fittings) {
-      const input = $('#fit-' + row.key);
-      const price = $('#cost-' + row.key);
-      price.hidden = row.pack === 2;
-      if (document.activeElement !== price) price.value = fitPrices[row.key] ?? '';
-      if (document.activeElement !== input) input.value = row.qty;
-    }
-  }
   renderLayouts(plans, rooms, decor, res.lines[0]);
   lastResult = { res, decor, underlay, skirting };
   $('#total').textContent = rub(res.total);
+  $('#totalLabel').textContent=res.missingRun?'Без плинтуса':res.partial?'Неполная сумма':'';
   $('#calcInfo').textContent = (rooms.some(r=>r.mode) ? 'Ламинат по площади с запасом · ' : '') + `Расчёт № ${state.number} · площадь ${rub(res.area)} м²` + (decor.price_date ? ' · ' + estimateNote(decor) : '');
 
   // Строки. Снятые галочкой — серым, чтобы можно было вернуть
@@ -970,6 +946,7 @@ function shareUrl() {
   p.set('room', RDIR);
   p.set('along', lay() ? '1' : '0');
   p.set('light', $('#dusk').value);
+  if (!legacyEstimate) p.set('cut','1');
   p.set('r', state.rooms.map(RoomPlan.encode).join(';'));
   p.set('u', [!!lastResult?.underlay, !!lastResult?.skirting, state.use.accessories].map(Number).join(''));
   if (lastResult?.underlay) p.set('ul', lastResult.underlay.id);
@@ -1353,7 +1330,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 // Размер комнаты всегда с нуля: браузер при «назад»/обновлении подставлял прошлые цифры
 addEventListener('pageshow', e => {
   if (VIEWER) return;
-  fitCounts = {}; fitPrices = {};
+
   state.rooms = [{ length: '', width: '', doors: 1, dir: 'long', scheme: 'deck' }]; state.reserve = null;
   if (catalog) renderRooms();
 });

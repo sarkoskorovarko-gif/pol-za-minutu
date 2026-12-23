@@ -18,10 +18,11 @@ const tests = [
   },
   {
     // 4×3.5, 1 дверь, диагональ. S=14 ×1.15=16.1/1.99=8.09 → 9 уп = 17.91 м² × 22.66 = 405.84
-    // подложка 14.7/10 → 2 = 30; плинтус (15−0.9)×1.05=14.805/2.5 → 6 = 51; 4.80 + 1.80. Итого 493.44
+    // подложка 14.7/10 → 2 = 30; плинтус (15−0.9)×1.05=14.805/2.5 → минимум 6 по метражу.
+    // Без цены стыка сохраняем минимум соединителей: 3 целых и 4 на 1550,1550,1500,1000+1000 мм. Итого 501.94
     name: 'Спальня 4×3,5, по диагонали',
     rooms: [{ length: 4, width: 3.5, doors: 1, diagonal: true }],
-    expect: { packs: 9, underlay: 2, skirting: 6, corners: 4, caps: 2, total: 493.44 },
+    expect: { packs: 9, underlay: 2, skirting: 7, corners: 4, caps: 2, total: 501.94 },
   },
   {
     // 4×3 (1 дверь) + 4×1.5 (2 двери), прямо. S=18 ×1.07=19.26/1.99=9.68 → 10 уп = 19.9 × 22.66 = 450.93
@@ -64,5 +65,29 @@ assert.equal(estimate('INTEGRA-10').partial,true);
 assert.equal(estimate('INTEGRA-10',{manualPrices:{corners:1,joints:2,caps:3}}).partial,false);
 assert.equal(estimate('55.001',{fittings:false}).fittings,undefined);
 assert.equal(profiles.filter(x=>!estimate(x.id).partial).length,63);
+// Совместная проверка длины, упаковок и возможности нарезать каждую планку.
+const square=[{length:3.4,width:3.4,doors:0}];
+const auto=estimate('55.001',{},square);
+assert.deepEqual([auto.skPlan.qty,auto.skPlan.joints,row(auto,'joints').packs],[7,5,3]);
+const old=estimate('55.001',{legacy:true},square);
+assert.deepEqual([old.lines[1].qty,row(old,'joints').qty],[7,4]);
+assert.equal(estimate('55.001',{price:2},square).skPlan.qty,8);
+for (let i=1;i<=360;i++) {
+  const rooms=[{length:1+(i*37%1200)/100,width:1+(i*113%900)/100,doors:i%2}];
+  if(i%3===0) rooms.push(room);
+  const item=profiles[i%profiles.length];
+  const result=estimate(item.id,{},rooms);
+  const {boards,spans,qty,joints}=result.skPlan;
+  const totals=spans.map(()=>0);
+  assert(qty>=boards.length);
+  assert.equal(boards.flat().length-spans.length,joints);
+  assert.equal(row(result,'joints').qty,joints);
+  for(const cuts of boards) {
+    const used=cuts.reduce((n,c)=>n+c.mm,0)+3*(cuts.length-1);
+    assert(used<=Math.round(item.length_m*1000));
+    for (const {span,mm} of cuts) {assert(mm>0);totals[span]+=mm;}
+  }
+  assert.deepEqual(totals,spans);
+}
 console.log(fails ? `\nОшибок: ${fails}` : '\nВсе расчёты совпали с ручными.');
 process.exit(fails ? 1 : 0);

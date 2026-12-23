@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=98">
+  <link rel="stylesheet" href="style.css?v=99">
 </head>
 <body>
   <header class="top">
@@ -98,6 +98,7 @@
 
     <!-- Экран «Расчёт» -->
     <section class="card" id="result">
+      <strong id="totalLabel"></strong>
       <div class="total"><span id="total">—</span> <small>руб.</small></div>
       <div class="muted" id="calcInfo"></div>
       <div id="picks" class="picks promo-only" hidden>
@@ -105,11 +106,9 @@
         <label>Плинтус<select id="pickSkirting" class="big"></select></label>
       </div>
       <div id="fitNote" class="small" hidden></div>
-      <details id="fitBox" class="promo-only" hidden>
-        <summary>Уголки, соединители и заглушки</summary>
-        <p class="small">На все комнаты, в штуках. Для прямоугольника берём 4 внутренних угла, на дверь — 2 заглушки. Стыки считаем по участкам стен. Для прямоугольника двери по 90 см размещаем равномерно с длинной стены. Для контура учитываем отмеченные проёмы. Уточните количество по замеру и раскрою.</p>
-        <div id="fitFields"></div>
-        <button type="button" id="fitReset">Вернуть автоматический расчёт</button>
+      <details id="fitBox" hidden>
+        <summary>Раскрой плинтуса</summary>
+        <ul id="fitFields"></ul><small id="fitSpare"></small>
       </details>
       <ul id="lines" class="lines"></ul>
       <p class="muted small">Цены Материка на <span id="updated"></span>. Проверьте цену на кассе.</p>
@@ -229,11 +228,7 @@
       <div class="seg modes promo-only"><button data-mode="rect">Размеры</button><button data-mode="area">Площадь</button><button data-mode="draw">Нарисовать</button></div>
       <div class="by-area" hidden>
         <label>Площадь пола, м²<input class="inp by-area-input" inputmode="decimal" placeholder="Например, 18,5"></label>
-        <details><summary>Плинтус по замерам</summary>
-          <label>Длина без дверных проёмов, м<input class="inp by-run-input" inputmode="decimal" placeholder="Без запаса"></label>
-          <p class="small">Укажите количество в штуках, включая нули. По площади определить стыки и углы нельзя.</p>
-          <div class="part-grid"><label>Внутренние углы<input class="inp part-count" inputmode="numeric" maxlength="4"></label><label>Наружные углы<input class="inp part-count" inputmode="numeric" maxlength="4"></label><label>Соединители<input class="inp part-count" inputmode="numeric" maxlength="4"></label><label>Заглушки<input class="inp part-count" inputmode="numeric" maxlength="4"></label></div>
-        </details>
+        <p class="area-info small">Для расчёта пола достаточно площади. Для плинтуса выберите «Размеры» или «Нарисовать».</p>
       </div>
       <div class="sketch" hidden>
         <div class="draw-status small" aria-live="polite"></div>
@@ -274,11 +269,11 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=98"></script>
-  <script src="room-plan.js?v=98"></script>
-  <script src="calc.js?v=98"></script>
-  <script src="layout.js?v=98"></script>
-  <script src="layout-view.js?v=98"></script>
-  <script type="module" src="app.js?v=98"></script>
+  <script src="lib/qrcode.js?v=99"></script>
+  <script src="room-plan.js?v=99"></script>
+  <script src="calc.js?v=99"></script>
+  <script src="layout.js?v=99"></script>
+  <script src="layout-view.js?v=99"></script>
+  <script type="module" src="app.js?v=99"></script>
 </body>
 </html>

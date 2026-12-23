@@ -280,13 +280,8 @@ h2 { font-weight: 600; letter-spacing: .2px; }
 
 #fitBox { margin:12px 0; padding:12px; border:1px solid #8885; border-radius:12px }
 #fitBox summary { cursor:pointer; font-weight:600 }
-#fitFields > div { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:8px 0; font-size:14px }
-#fitFields input { width:76px; padding:7px; font-size:16px }
-#fitReset { font-size:13px; padding:9px; white-space:normal }
 #fitNote { margin:8px 0; font-weight:600 }
 
-#fitFields > div span { flex:1 }
-#fitFields input { min-width:0; max-width:27% }
 
 .room .modes { margin:10px 0 }
 .room .modes button { font-size:13px; padding:4px }

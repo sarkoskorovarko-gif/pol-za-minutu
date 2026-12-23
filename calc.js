@@ -13,19 +13,75 @@ for (const [price, ids, jointPrice = price] of [
 }
 const fittingPending = { '80.001': ['joints'], '70.19': ['corners','outer','caps'], '70.135': ['corners'] };
 
-function wallJoints(room, board) {
-  const joints = span => Math.max(0, Math.ceil(span / board - 1e-9) - 1);
-  if (room.spans) return room.spans.reduce((sum,span)=>sum+joints(span),0);
-  if (room.mode==='area') return room.joints;
-  const long = Math.max(room.length, room.width), short = Math.min(room.length, room.width);
-  // Проёмы распределяем равномерно, сначала по длинной стене.
+// Участок заканчивается у угла или проёма. Все размеры раскроя в мм.
+function skirtingSpans(room) {
+  if (room.spans) return room.spans;
+  const long = Math.max(room.length,room.width), short = Math.min(room.length,room.width);
   let doors = room.doors;
-  return [long, long, short, short].reduce((sum, wall) => {
-    const n = Math.min(doors, Math.floor(wall / DOOR_WIDTH_M + 1e-9));
+  const spans = [];
+  for (const wall of [long,long,short,short]) {
+    const n = Math.min(doors,Math.floor(wall/DOOR_WIDTH_M + 1e-9));
+    const length = (wall-n*DOOR_WIDTH_M)/(n+1);
     doors -= n;
-    return sum + (n + 1) * joints((wall - n * DOOR_WIDTH_M) / (n + 1));
-  }, 0);
+    if (length>0) for(let i=0;i<=n;i++) spans.push(length);
+  }
+  return spans;
 }
+
+function skirtingPlan(rooms, item, reserve, packPrice) {
+  const size = Math.round(item.length_m*1000), kerf = 3, minPiece = 200;
+  const spans = rooms.flatMap(skirtingSpans).map(x=>Math.round(x*1000)).filter(x=>x>0);
+  const tails = [], full = [];
+  for (const [span, length] of spans.entries()) {
+    let n = length;
+    while (n>=size) {
+      if (n>size && n-size<minPiece) {
+        tails.push({span,mm:n-minPiece},{span,mm:minPiece});
+        n=0;
+      } else {
+        full.push({span,mm:size});
+        n-=size;
+      }
+    }
+    if (n) tails.push({span,mm:n});
+  }
+  tails.sort((a,b)=>b.mm-a.mm);
+  function pack(limit) {
+    const boards=full.map(piece=>[piece]), open=[];
+    function place(bin,piece) {
+      bin.cuts.push(piece);
+      bin.free-=piece.mm+kerf;
+    }
+    for (const piece of tails) {
+      const {mm,span}=piece;
+      open.sort((a,b)=>a.free-b.free);
+      const bin=open.find(b=>b.free>=mm);
+      if (bin) { place(bin,piece); continue; }
+      // Дополнительный стык только между двумя пригодными остатками.
+      const a=open.at(-1), b=open.at(-2);
+      if (limit>0 && mm>=2*minPiece && b && b.free>=minPiece && a.free+b.free>=mm) {
+        limit--;
+        const first=Math.min(a.free,mm-minPiece);
+        place(a,{span,mm:first});
+        place(b,{span,mm:mm-first});
+      } else {
+        const next={cuts:[],free:size};
+        place(next,piece);
+        open.push(next);
+        boards.push(next.cuts);
+      }
+    }
+    const joints=boards.reduce((n,cuts)=>n+cuts.length,0)-spans.length;
+    const qty=Math.max(reserve,boards.length);
+    return {boards,spans,joints,qty,cost:money(qty*item.price+Math.ceil(joints/2)*(packPrice||0))};
+  }
+  const basic=pack(0);
+  if (basic.qty===reserve || packPrice==null) return basic;
+  const reuse=pack(basic.qty-reserve);
+  return reuse.cost<basic.cost ? reuse : basic;
+}
+
+
 
 // Расчёт материалов по SPEC, раздел 5.1 D. Только формулы, без интерфейса,
 // чтобы их можно было проверить отдельно (tools/test_calc.js).
@@ -93,11 +149,20 @@ function calculate(rooms, decor, underlay, skirting, waste) {
   if (skirting && rooms.some(r=>r.mode==='area' && !r.run)) {
     res.missingRun = res.partial = true;
   } else if (skirting) {
-    const n = Math.ceil(skirtingLen / skirting.length_m - 1e-9);
-    res.lines.push({ key: 'skirting', qty: n, unit: 'шт.', len: money(skirtingLen), sum: money(n * skirting.price) });
+    const reserve = Math.ceil(skirtingLen / skirting.length_m - 1e-9);
     const prices = fittingPrices.get(skirting.id);
-    if (skirting.fittings !== false && (prices || skirting.needs_accessories || skirting.fittings)) {
-      const auto = { corners, outer: rooms.reduce((s,r)=>s+(r.outer||0),0), joints: rooms.reduce((s,r) => s + wallJoints(r, skirting.length_m), 0), caps };
+    const accessories = skirting.fittings !== false && (prices || skirting.needs_accessories || skirting.fittings);
+    // В ранее отправленных сметах сохраняем исходный расчёт и поправки продавца.
+    const legacy = skirting.legacy || rooms.some(r=>r.mode==='area');
+    const plan = legacy ? null : skirtingPlan(rooms,skirting,reserve,accessories ? prices?.joints : 0);
+    const n = plan?.qty ?? reserve;
+    res.skPlan = plan;
+    res.estimatedDoors = rooms.some(r=>!r.spans && r.mode!=='area' && r.doors);
+    res.lines.push({ key:'skirting', qty:n, unit:'шт.', len:money(skirtingLen), sum:money(n*skirting.price) });
+    if (accessories) {
+      const joints = plan?.joints ?? rooms.reduce((sum,r)=>sum+(r.mode==='area' ? r.joints :
+        skirtingSpans(r).reduce((x,v)=>x+Math.max(0,Math.ceil(v/skirting.length_m-1e-9)-1),0)),0);
+      const auto = { corners, outer: rooms.reduce((s,r)=>s+(r.outer||0),0), joints, caps };
       res.fittings = [];
       for (const [key, count] of Object.entries(auto)) {
         const qty = skirting.counts?.[key] ?? count;
