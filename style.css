@@ -334,3 +334,12 @@ html:has(#floorView[open]) { overflow:hidden }
 #zoomPicture { position:absolute; top:0; left:0; pointer-events:none; will-change:transform }
 #zoomPicture .night { opacity:0 }
 #zoomPicture img,#zoomPicture #skLayer { position:absolute; inset:0; width:100%; height:100%; max-height:none; border-radius:0 }
+
+#inviteDialog { padding:0; border:0; border-radius:18px; width:min(94vw,560px); max-width:none; height:min(90vh,760px); height:min(90dvh,760px); max-height:none; background:white; color:var(--text); overflow:hidden }
+#inviteDialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+#inviteDialog::backdrop { background:#21180eb0 }
+#inviteDialog header { display:flex; align-items:center; justify-content:space-between; padding:8px 16px; border-bottom:1px solid var(--line) }
+#inviteTitle { margin:0 }
+#inviteClose { width:44px; height:44px; border:0; background:var(--bg); color:var(--accent); border-radius:50%; font-size:26px }
+#invitePanel iframe { width:100%; height:100%; border:0; display:block }
+#inviteDialog a { color:var(--accent); text-align:center; font-size:14px; padding:12px; border-top:1px solid var(--line) }

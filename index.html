@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=97">
+  <link rel="stylesheet" href="style.css?v=98">
 </head>
 <body>
   <header class="top">
@@ -153,6 +153,11 @@
   <div id="promo" class="promo" hidden>
     <header class="top"><span id="promoTitle">Меню промоутера</span> <button id="promoClose" class="close">✕</button></header>
     <div class="promo-body">
+      <section class="card owner-only" id="inviteCard" hidden>
+        <h2>Приглашения</h2>
+        <p class="muted small">Закрытый показ на 7 дней. Создайте личную ссылку или отзовите доступ.</p>
+        <button class="btn main" id="inviteOpen" aria-haspopup="dialog">Управлять приглашениями</button>
+      </section>
       <section class="card">
         <h2>Итоги</h2>
         <div class="seg" id="statPeriod">
@@ -202,6 +207,11 @@
     </div>
   </div>
 
+  <dialog id="inviteDialog" aria-labelledby="inviteTitle">
+    <header><h2 id="inviteTitle">Приглашения</h2><button id="inviteClose" aria-label="Закрыть приглашения">×</button></header>
+    <div id="invitePanel"></div>
+    <a href="https://pol-private-demo.private-demo.workers.dev/admin" rel="noopener noreferrer" target="_blank">Открыть отдельно ↗</a>
+  </dialog>
   <dialog id="floorView" aria-labelledby="zoomTitle">
     <header><strong id="zoomTitle"></strong><button id="zoomClose" aria-label="Закрыть фото" autofocus>×</button></header>
     <div id="zoomStage"><div id="zoomPicture"></div></div>
@@ -264,11 +274,11 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=97"></script>
-  <script src="room-plan.js?v=97"></script>
-  <script src="calc.js?v=97"></script>
-  <script src="layout.js?v=97"></script>
-  <script src="layout-view.js?v=97"></script>
-  <script type="module" src="app.js?v=97"></script>
+  <script src="lib/qrcode.js?v=98"></script>
+  <script src="room-plan.js?v=98"></script>
+  <script src="calc.js?v=98"></script>
+  <script src="layout.js?v=98"></script>
+  <script src="layout-view.js?v=98"></script>
+  <script type="module" src="app.js?v=98"></script>
 </body>
 </html>

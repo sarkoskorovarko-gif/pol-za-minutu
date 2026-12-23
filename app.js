@@ -1,4 +1,4 @@
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=97';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=98';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -1101,7 +1101,7 @@ function askPin() {
 }
 $('#pinCancel').onclick = () => $('#pinDlg').close();
 $('#pinInp').onkeydown = e => { if (e.key === 'Enter') $('#pinOk').click(); };
-$('#pinReset').onclick = () => { if (ROLE !== 'owner') return; S.pin = null; saveSettings(); $('#promo').hidden = true; askPin(); };
+$('#pinReset').onclick = () => { if (ROLE !== 'owner') return; closeInvites(); ROLE = null; S.pin = null; saveSettings(); $('#promo').hidden = true; askPin(); };
 $('#pin2Set').onclick = () => {
   if (ROLE !== 'owner') return;
   pinDialog('PIN для доверенного лица (4 цифры)', v => {
@@ -1111,7 +1111,27 @@ $('#pin2Set').onclick = () => {
 };
 $('#pin2Del').onclick = () => { if (ROLE !== 'owner') return; S.pin2 = null; saveSettings(); toast('Доступ доверенного лица убран'); };
 
+const inviteDialog = $('#inviteDialog');
+function closeInvites() {
+  $('#invitePanel').replaceChildren();
+  inviteDialog.close();
+}
+$('#inviteOpen').onclick = () => {
+  if (VIEWER || ROLE !== 'owner' || $('#promo').hidden) return;
+  const panel = document.createElement('iframe');
+  panel.title = 'Управление приглашениями';
+  panel.src = 'https://pol-private-demo.private-demo.workers.dev/invite-panel';
+  panel.referrerPolicy = 'no-referrer';
+  panel.allow = 'clipboard-write';
+  $('#invitePanel').replaceChildren(panel);
+  inviteDialog.showModal();
+};
+$('#inviteClose').onclick = closeInvites;
+inviteDialog.onclose = () => $('#invitePanel').replaceChildren();
+window.addEventListener('pagehide', closeInvites);
+
 function openPromo(role) {
+  closeInvites();
   ROLE = role;
   $$('#promo .owner-only').forEach(el => el.hidden = role !== 'owner');
   $('#promoTitle').textContent = role === 'owner' ? 'Меню владельца' : 'Меню промоутера';
@@ -1134,6 +1154,8 @@ function openPromo(role) {
   renderStats();
 }
 $('#promoClose').onclick = () => {
+  closeInvites();
+  ROLE = null;
   $('#promo').hidden = true;
   document.body.style.overflow = '';
   renderFilters(); renderRibbon(); changed();
