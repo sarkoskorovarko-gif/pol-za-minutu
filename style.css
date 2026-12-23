@@ -287,3 +287,25 @@ h2 { font-weight: 600; letter-spacing: .2px; }
 
 #fitFields > div span { flex:1 }
 #fitFields input { min-width:0; max-width:27% }
+
+.room .modes { margin:10px 0 }
+.room .modes button { font-size:13px; padding:4px }
+.sketch svg { width:100%; max-width:440px; display:block; margin:8px auto; border-radius:12px; background:#fcfaf6; cursor:crosshair; touch-action:manipulation }
+.sketch button { border:1px solid var(--line); background:#f6f0e9; color:var(--accent); border-radius:9px; min-height:40px; padding:7px 10px; font-size:14px; margin:3px 0 }
+.sketch button:disabled { opacity:.5 }
+.sketch .draw-status { color:var(--accent); min-height:36px }
+.sketch summary,.by-area summary { cursor:pointer; padding:12px 0; color:var(--accent); font-weight:600 }
+.sketch .move-row { display:grid; grid-template-columns:minmax(0,1fr) repeat(4,40px); gap:4px; align-items:center }
+.sketch .move-row button { font-size:20px }
+.part-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0 }
+.room .part-grid label,.by-area label { display:block; font-size:13px }
+.room .sketch .inp,.room .by-area .inp { width:100%; min-width:0; font-size:16px; display:block }
+
+
+.room { scroll-margin-top:65px }
+.sketch .door-add,.sketch .close-plan:not(:disabled) { background:var(--accent); color:#fff }
+.sketch .wall-list { line-height:1.55 }
+.sketch .wall-list summary { padding:6px 0 }
+.sketch .example-plan { width:100% }
+.sketch svg { max-height:420px }
+.viewer .sketch svg { cursor:default }

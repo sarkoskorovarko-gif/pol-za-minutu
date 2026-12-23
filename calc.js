@@ -14,8 +14,10 @@ for (const [price, ids, jointPrice = price] of [
 const fittingPending = { '80.001': ['joints'], '70.19': ['corners','outer','caps'], '70.135': ['corners'] };
 
 function wallJoints(room, board) {
-  const long = Math.max(room.length, room.width), short = Math.min(room.length, room.width);
   const joints = span => Math.max(0, Math.ceil(span / board - 1e-9) - 1);
+  if (room.spans) return room.spans.reduce((sum,span)=>sum+joints(span),0);
+  if (room.mode==='area') return room.joints;
+  const long = Math.max(room.length, room.width), short = Math.min(room.length, room.width);
   // Проёмы распределяем равномерно, сначала по длинной стене.
   let doors = room.doors;
   return [long, long, short, short].reduce((sum, wall) => {
@@ -55,15 +57,15 @@ function calculate(rooms, decor, underlay, skirting, waste) {
   let area = 0, areaWithWaste = 0, skirtingLen = 0, corners = 0, caps = 0;
 
   for (const r of rooms) {
-    const s = r.length * r.width;
+    const s = r.area ?? r.length * r.width;
     area += s;
     // Ламинат считаем по каждой комнате со своим запасом, потом суммируем
     areaWithWaste += s * (1 + (r.diagonal ? waste.diagonal : waste.straight));
     // Плинтус: периметр минус двери, плюс 5%
-    const len = 2 * (r.length + r.width) - DOOR_WIDTH_M * r.doors;
+    const len = r.run ?? (2 * (r.length + r.width) - DOOR_WIDTH_M * r.doors);
     skirtingLen += Math.max(0, len) * (1 + SKIRTING_EXTRA);
-    corners += 4;          // прямоугольная комната — 4 внутренних угла
-    caps += 2 * r.doors;   // 2 заглушки у каждой двери
+    corners += r.corners ?? 4;          // прямоугольная комната — 4 внутренних угла
+    caps += r.caps ?? 2 * r.doors;   // 2 заглушки у каждой двери
   }
 
   const res = { area, areaWithWaste, lines: [] };
@@ -88,12 +90,14 @@ function calculate(rooms, decor, underlay, skirting, waste) {
     res.lines.push({ key: 'underlay', qty: n, unit: 'уп.', sum: money(n * underlay.price) });
   }
 
-  if (skirting) {
+  if (skirting && rooms.some(r=>r.mode==='area' && !r.run)) {
+    res.missingRun = res.partial = true;
+  } else if (skirting) {
     const n = Math.ceil(skirtingLen / skirting.length_m - 1e-9);
     res.lines.push({ key: 'skirting', qty: n, unit: 'шт.', len: money(skirtingLen), sum: money(n * skirting.price) });
     const prices = fittingPrices.get(skirting.id);
     if (skirting.fittings !== false && (prices || skirting.needs_accessories || skirting.fittings)) {
-      const auto = { corners, outer: 0, joints: rooms.reduce((s,r) => s + wallJoints(r, skirting.length_m), 0), caps };
+      const auto = { corners, outer: rooms.reduce((s,r)=>s+(r.outer||0),0), joints: rooms.reduce((s,r) => s + wallJoints(r, skirting.length_m), 0), caps };
       res.fittings = [];
       for (const [key, count] of Object.entries(auto)) {
         const qty = skirting.counts?.[key] ?? count;
@@ -105,7 +109,8 @@ function calculate(rooms, decor, underlay, skirting, waste) {
         res.fittings.push(row);
         if (qty) res.lines.push(row);
       }
-      res.partial = res.lines.some(l => l.sum == null);
+      res.missingParts = rooms.some(r=>r.missingParts);
+      res.partial = res.missingParts || res.lines.some(l => l.sum == null);
     }
   }
 

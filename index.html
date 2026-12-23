@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=95">
+  <link rel="stylesheet" href="style.css?v=96">
 </head>
 <body>
   <header class="top">
@@ -104,7 +104,7 @@
       <div id="fitNote" class="small" hidden></div>
       <details id="fitBox" class="promo-only" hidden>
         <summary>Уголки, соединители и заглушки</summary>
-        <p class="small">На все комнаты, в штуках. Для прямоугольника берём 4 внутренних угла, на дверь — 2 заглушки. Стыки считаем по участкам стен. Двери по 90 см размещаем равномерно, начиная с длинной стены. Уточните количество по замеру и раскрою.</p>
+        <p class="small">На все комнаты, в штуках. Для прямоугольника берём 4 внутренних угла, на дверь — 2 заглушки. Стыки считаем по участкам стен. Для прямоугольника двери по 90 см размещаем равномерно с длинной стены. Для контура учитываем отмеченные проёмы. Уточните количество по замеру и раскрою.</p>
         <div id="fitFields"></div>
         <button type="button" id="fitReset">Вернуть автоматический расчёт</button>
       </details>
@@ -175,7 +175,7 @@
         </div>
         <label class="lbl">Продаём ламинат<select id="sellBy" class="big"><option value="pcs">поштучно</option><option value="pack">упаковками</option></select></label>
         <div class="row">
-          <label>Для расчёта без размеров доски, %<input id="wasteS" class="inp" inputmode="decimal"></label>
+          <label>Для расчёта по площади, %<input id="wasteS" class="inp" inputmode="decimal"></label>
           <label>То же по диагонали, %<input id="wasteD" class="inp" inputmode="decimal"></label>
         </div>
       </section>
@@ -202,6 +202,36 @@
   <template id="roomTpl">
     <div class="room">
       <div class="room-head"><b class="room-title"></b><button class="del" title="Удалить комнату">✕</button></div>
+      <div class="seg modes promo-only"><button data-mode="rect">Размеры</button><button data-mode="area">Площадь</button><button data-mode="draw">Нарисовать</button></div>
+      <div class="by-area" hidden>
+        <label>Площадь пола, м²<input class="inp by-area-input" inputmode="decimal" placeholder="Например, 18,5"></label>
+        <details><summary>Плинтус по замерам</summary>
+          <label>Длина без дверных проёмов, м<input class="inp by-run-input" inputmode="decimal" placeholder="Без запаса"></label>
+          <p class="small">Укажите количество в штуках, включая нули. По площади определить стыки и углы нельзя.</p>
+          <div class="part-grid"><label>Внутренние углы<input class="inp part-count" inputmode="numeric" maxlength="4"></label><label>Наружные углы<input class="inp part-count" inputmode="numeric" maxlength="4"></label><label>Соединители<input class="inp part-count" inputmode="numeric" maxlength="4"></label><label>Заглушки<input class="inp part-count" inputmode="numeric" maxlength="4"></label></div>
+        </details>
+      </div>
+      <div class="sketch" hidden>
+        <div class="draw-status small" aria-live="polite"></div>
+        <svg viewBox="0 0 320 320" aria-label="Контур комнаты"></svg>
+        <details class="wall-list small" hidden><summary>Длины и направления стен</summary><span></span></details>
+        <div class="promo-only">
+          <div class="draw-tools">
+            <button class="example-plan">Пример Г-образной комнаты</button>
+            <div class="move-row"><input class="inp wall-size" type="number" placeholder="Стена, см" aria-label="Длина стены, см"><button data-move="-1,0" aria-label="Влево">←</button><button data-move="0,-1" aria-label="Вверх">↑</button><button data-move="0,1" aria-label="Вниз">↓</button><button data-move="1,0" aria-label="Вправо">→</button></div>
+            <button class="close-plan">Замкнуть контур</button>
+          </div>
+          <button class="undo-plan">Шаг назад</button> <button class="reset-plan">Начать заново</button>
+          <details class="add-opening"><summary>Добавить дверь</summary>
+            <p class="small">Отступ от начала стены по ходу рисования. Дверь отмечена оранжевым.</p>
+            <select class="inp wall-choice" aria-label="Стена для двери"></select>
+            <div class="part-grid"><label>Отступ, см<input type="number" class="inp offset" value="10"></label><label>Ширина, см<input type="number" class="inp opening-width" value="90"></label></div>
+            <button class="door-add">Добавить проём</button>
+          </details>
+        </div>
+        <div class="openings small"></div>
+      </div>
+
       <div class="row">
         <label>Длина, м<input class="inp len" inputmode="decimal" autocomplete="off" placeholder="5"></label>
         <span class="x">×</span>
@@ -220,10 +250,11 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=95"></script>
-  <script src="calc.js?v=95"></script>
-  <script src="layout.js?v=95"></script>
-  <script src="layout-view.js?v=95"></script>
-  <script type="module" src="app.js?v=95"></script>
+  <script src="lib/qrcode.js?v=96"></script>
+  <script src="room-plan.js?v=96"></script>
+  <script src="calc.js?v=96"></script>
+  <script src="layout.js?v=96"></script>
+  <script src="layout-view.js?v=96"></script>
+  <script type="module" src="app.js?v=96"></script>
 </body>
 </html>

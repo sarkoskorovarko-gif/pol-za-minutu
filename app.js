@@ -1,4 +1,4 @@
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=95';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=96';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -189,6 +189,148 @@ $('#saleOnly').onchange = e => { state.filter.sale = e.target.checked; renderRib
 $('#waterOnly').onchange = e => { state.filter.water = e.target.checked; renderRibbon(); };
 
 // ================= Комнаты (размеры) =================
+function bindPlan(el,r) {
+  const find=s=>el.querySelector(s);
+  const mode=r.mode || 'rect';
+  if(VIEWER && mode==='area' && r.run) find('.by-area details').open=true;
+  el.querySelectorAll('.modes button').forEach(b=>{
+    b.classList.toggle('on',b.dataset.mode===mode);
+    b.onclick=()=>{r.mode=b.dataset.mode;renderRooms();};
+  });
+  find('.len').closest('.row').hidden=find('.doors').closest('.row').hidden=mode!=='rect';
+  find('.schemes').hidden=find('.schemes').previousElementSibling.hidden=mode!=='rect';
+  find('.dirs [data-v=cross]').hidden=mode!=='rect';
+  if(mode!=='rect') {
+    find('.dirs [data-v=long]').textContent='Прямо';
+    if(r.dir==='cross') r.dir='long';
+  }
+  find('.by-area').hidden=mode!=='area';
+  find('.sketch').hidden=mode!=='draw';
+  if(mode==='area') {
+    r.parts??=[];
+    for (const key of ['area','run']) {
+      const field=find('.by-'+key+'-input');
+      field.value=r[key]||'';
+      field.oninput=()=>{r[key]=field.value;changed();};
+    }
+    el.querySelectorAll('.part-count').forEach((input,i)=>{
+      input.value=r.parts[i]??'';
+      input.oninput=()=>{input.value=input.value.replace(/\D/g,'');r.parts[i]=input.value;changed();};
+    });
+  }
+  if(mode!=='draw') return;
+  const svg=find('svg'), status=find('.draw-status'), wall=find('.wall-choice');
+  const p=r.points??=[], doors=r.openings??=[];
+  let left,top,step;
+  function paint() {
+    const m=RoomPlan.measure(p,doors);
+    const xs=p.map(a=>a[0]),ys=p.map(a=>a[1]);
+    step=Math.max(50,Math.ceil(Math.max(Math.max(700,...xs)-Math.min(0,...xs),Math.max(500,...ys)-Math.min(0,...ys))/700)*50);
+    left=Math.floor(Math.min(0,...xs)/step)*step-step;
+    top=Math.floor(Math.min(0,...ys)/step)*step-step;
+    const x=a=>20*(a[0]-left)/step, y=a=>20*(a[1]-top)/step;
+    let scale=1;
+    if (m) {
+      const minX=Math.min(...p.map(x)),minY=Math.min(...p.map(y));
+      const w=Math.max(...p.map(x))-minX,h=Math.max(...p.map(y))-minY;
+      scale=Math.max(w/270,h/270);
+      svg.setAttribute('viewBox',[minX-25*scale,minY-25*scale,w+50*scale,h+50*scale].join(' '));
+      svg.style.aspectRatio=(w+50*scale)+' / '+(h+50*scale);
+    } else {
+      svg.setAttribute('viewBox','0 0 320 320');
+      svg.style.aspectRatio='1';
+    }
+    const pts=p.map(a=>x(a)+','+y(a)).join(' ');
+    let art='';
+    for(let i=0;i<=320;i+=20) art+='<path d="M'+i+' 0v320 M0 '+i+'h320" stroke="#e8dfd3"/>';
+    art+='<polyline points="'+pts+'" fill="'+(m?'#b575372b':'none')+'" stroke="#734124" stroke-width="'+(3*scale)+'"/>';
+    wall.replaceChildren();
+    for(let i=1;i<p.length;i++) {
+      const a=p[i-1], b=p[i], len=RoomPlan.distance(a,b);
+      const tx=(x(a)+x(b))/2,ty=(y(a)+y(b))/2;
+      const label=(i)+' · '+len/100+' м';
+      wall.add(new Option('Стена '+label,i-1));
+      const arrow=a[0]===b[0]?(b[1]>a[1]?'↓':'↑'):(b[0]>a[0]?'→':'←');
+      wall.lastChild.textContent+=' '+arrow;
+      const size=12*scale;
+      const tag=len*20/step < 60*scale ? String(i) : label;
+      art+='<text x="'+tx+'" y="'+(ty-6*scale)+'" transform="rotate('+(a[0]===b[0]?-90:0)+' '+tx+' '+ty+')" text-anchor="middle" font-size="'+size+'" fill="#55321e" font-weight="600" stroke="white" stroke-width="'+(3*scale)+'" paint-order="stroke">'+tag+'</text>';
+      for(const [j,off,width] of doors) if(j===i-1) {
+        const pos=d=>(x(a)+(x(b)-x(a))*d/len)+','+(y(a)+(y(b)-y(a))*d/len);
+        art+='<polyline points="'+pos(off)+' '+pos(off+width)+'" stroke="#d37a14" stroke-width="'+(6*scale)+'"/>';
+      }
+    }
+    p.forEach((a,i)=>{if(!m || i<p.length-1) art+='<circle cx="'+x(a)+'" cy="'+y(a)+'" r="'+((i?3:6)*scale)+'" fill="'+(i?'#734124':'#df841b')+'"/>';});
+    svg.innerHTML=art;
+    find('.wall-list').hidden=!m;
+    find('.wall-list span').textContent=Array.from(wall.options,o=>o.textContent).join('  ·  ');
+    find('.reset-plan').hidden=!p.length;
+    status.textContent=m?'Периметр '+rub(m.perimeter)+' м · под плинтус '+rub(m.run)+' м · углы '+m.corners+' внутр., '+m.outer+' наруж.':
+      'Клетка '+step+' см. '+(!p.length?'Отметьте первый угол.':'Отмечайте углы по порядку. Завершите в оранжевой точке.');
+    find('.draw-tools').hidden=!!m;
+    find('.add-opening').hidden=!m;
+    find('.close-plan').disabled=p.length<4;
+    find('.undo-plan').disabled=!p.length;
+    find('.example-plan').hidden=!!p.length;
+    const list=find('.openings');
+    list.replaceChildren();
+    doors.forEach(([j,off,width],i)=>{
+      const row=document.createElement('div');
+      row.textContent='Стена '+(j+1)+' · отступ '+off+' см · проём '+width+' см ';
+      if (!VIEWER) {
+        const remove=document.createElement('button');
+        remove.textContent='Убрать';
+        remove.onclick=()=>{doors.splice(i,1);refresh();};
+        row.append(remove);
+      }
+      list.append(row);
+    });
+  }
+  function refresh(){paint();changed();}
+  function add(a) {
+    if (!a || !RoomPlan.valid([...p,a])) {
+      status.textContent='Нужен прямой угол без пересечений. До 40 стен, координаты до 50 м.';
+      return;
+    }
+    p.push(a);refresh();
+  }
+  paint();
+  if(VIEWER) return;
+  svg.onclick=e=>{
+    if(RoomPlan.closed(p)) return;
+    const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const a=[left+Math.round(v.x/20)*step,top+Math.round(v.y/20)*step];
+    const b=p.at(-1), c=p.at(-2);
+    if(c) { const i=c[0]===b[0]?1:0; a[i]=b[i]; }
+    else if(b) {const i=Math.abs(a[0]-b[0])>Math.abs(a[1]-b[1])?1:0;a[i]=b[i];}
+    add(a);
+  };
+  find('.example-plan').onclick=()=>{p.push([0,0],[500,0],[500,300],[300,300],[300,400],[0,400],[0,0]);refresh();};
+  find('.close-plan').onclick=()=>add(p[0]);
+  find('.undo-plan').onclick=()=>{
+    if(doors.length) doors.pop();
+    else p.pop();
+    refresh();
+  };
+  find('.reset-plan').onclick=()=>{
+    if (p.length>2 && !confirm('Очистить контур и все проёмы этой комнаты?')) return;
+    p.length=0;doors.length=0;refresh();
+  };
+  el.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{
+    const len=Number(find('.wall-size').value);
+    if(!Number.isInteger(len)||len<=0||len>5000){status.textContent='Введите длину от 1 до 5000 см.';return;}
+    if(!p.length) p.push([0,0]);
+    add(b.dataset.move.split(',').map((d,i)=>p.at(-1)[i]+Number(d)*len));
+  });
+  find('.door-add').onclick=()=>{
+    const o=[Number(wall.value),Number(find('.offset').value),Number(find('.opening-width').value)];
+    if(!RoomPlan.measure(p,[...doors,o])) {status.textContent='Проверьте отступ и ширину в целых см. Оставьте место до углов и других дверей.';return;}
+    doors.push(o);refresh();
+  };
+}
+
+
+
 function renderRooms() {
   const box = $('#rooms');
   box.innerHTML = '';
@@ -196,6 +338,7 @@ function renderRooms() {
     const el = $('#roomTpl').content.firstElementChild.cloneNode(true);
     el.querySelector('.room-title').textContent = 'Комната ' + (i + 1);
     el.querySelector('.del').hidden = state.rooms.length === 1 || VIEWER;
+    bindPlan(el,r);
     const len = el.querySelector('.len'), wid = el.querySelector('.wid');
     len.value = r.length; wid.value = r.width;
     len.oninput = () => { r.length = len.value; changed(); };
@@ -219,6 +362,10 @@ function renderRooms() {
 }
 
 function roomNums(r) {
+  if (r.mode && r.mode!=='rect') {
+    const n=RoomPlan.numbers(r);
+    return n && {...n,mode:r.mode,diagonal:r.dir==='diag',dir:r.dir,scheme:r.scheme};
+  }
   const l = parseNum(r.length), w = parseNum(r.width);
   if (!(l > 0 && l < 100 && w > 0 && w < 100)) return null;
   return { length: l, width: w, doors: r.doors, diagonal: r.dir === 'diag', dir: r.dir, scheme: r.scheme };
@@ -468,19 +615,22 @@ for (const key of fitKeys) {
 }
 $('#fitReset').onclick = () => { fitCounts = {}; changed(); };
 function fittingNote(res) {
+  if (res.missingRun) return 'Плинтус и фурнитура не включены. Введите длину без проёмов в разделе «Плинтус по замерам» для каждой комнаты.';
+  if (res.missingParts) return 'Сумма неполная. Заполните все четыре количества в разделе «Плинтус по замерам».';
   if (!res.fittings) return '';
   const manual = Object.keys(fitCounts).length;
   return (res.fittings[0].pack === 2 ? 'Цены фурнитуры на 23.12.2026. ' :
     'Совместимость не подтверждена. ' + (Object.keys(fitPrices).length ? 'Цены фурнитуры введены вручную. ' : '')) +
     (res.partial ? 'Неполная сумма. Позиции без цены не включены. ' : '') +
-    (manual ? 'Количество фурнитуры скорректировано вручную.' : 'Фурнитура рассчитана ориентировочно по размерам комнат.');
+    (manual ? 'Количество фурнитуры скорректировано вручную.' : state.rooms.every(r=>r.mode==='area')
+      ? 'Фурнитура по введённым замерам.' : 'Количество соединителей уточните по раскрою.');
 }
 
 function update() {
   document.querySelectorAll('.room').forEach((el, i) => {
     const r = state.rooms[i], n = roomNums(r);
     if (!r) return;
-    el.querySelector('.room-area').textContent = n ? 'Площадь ' + rub(n.length * n.width) + ' м²' : '';
+    el.querySelector('.room-area').textContent = n ? 'Площадь ' + rub(n.area ?? n.length * n.width) + ' м²' : '';
     el.querySelector('.len').classList.toggle('err', r.length !== '' && !(parseNum(r.length) > 0 && parseNum(r.length) < 100));
     el.querySelector('.wid').classList.toggle('err', r.width !== '' && !(parseNum(r.width) > 0 && parseNum(r.width) < 100));
   });
@@ -491,8 +641,8 @@ function update() {
   if (!d || rooms.some(r => !r)) {
     $('#fitBox').hidden = $('#fitNote').hidden = true;
     $('#total').textContent = '—';
-    $('#calcInfo').textContent = 'Введите длину и ширину каждой комнаты';
-    $('#lines').innerHTML = ''; $('#layoutBox').innerHTML = '<p class="muted small">Введите размеры комнаты — здесь появится раскладка досок.</p>';
+    $('#calcInfo').textContent = 'Проверьте размеры, площадь или контур каждой комнаты';
+    $('#lines').innerHTML = ''; $('#layoutBox').innerHTML = '<p class="muted small">Заполните данные комнаты для расчёта.</p>';
     return;
   }
 
@@ -500,7 +650,7 @@ function update() {
   const underlayItem = underlayNow(), skirtingItem = skirtingNow();
   const underlay = UNDERLAY_ENABLED && state.use.underlay && underlayItem ? underlayItem : null;
   const skirting = state.use.skirting && skirtingItem ? { ...skirtingItem } : null;
-  const plan = rooms.map(r => [r.length,r.width,r.doors].join(',')).join(';');
+  const plan = JSON.stringify(rooms.map(({dir,scheme,diagonal,...geometry}) => geometry));
   if (fitPlan && fitPlan !== plan) fitCounts = {};
   fitPlan = plan;
   if (priceModel && priceModel !== skirting?.id) fitPrices = {};
@@ -513,15 +663,16 @@ function update() {
   if (hasBoard(d)) {
     const bm2 = d.board_len_mm * d.board_w_mm / 1e6;
     decor.board_m2 = bm2;
-    decor.boards_floor = rooms.reduce((n, r, i) => n + (plans[i] ? plans[i].boards : Math.ceil(r.length * r.width * (1 + waste.diagonal) / bm2 - 1e-9)), 0);
+    decor.boards_floor = rooms.reduce((n, r, i) => n + (plans[i] ? plans[i].boards : Math.ceil((r.area ?? r.length * r.width) * (1 + (r.diagonal ? waste.diagonal : waste.straight)) / bm2 - 1e-9)), 0);
     decor.boards_reserve = reserveNow();
     decor.sell_by = S.sellBy;
   }
   const res = calculate(rooms, decor, underlay, skirting, waste);
   $('#fitBox').hidden = VIEWER || !res.fittings;
-  $('#fitNote').hidden = !res.fittings;
+  $('#fitNote').textContent = fittingNote(res);
+  $('#fitNote').hidden = !fittingNote(res);
+  if (res.missingRun || res.missingParts) $$('.by-area:not([hidden]) details').forEach(el=>el.open=true);
   if (res.fittings) {
-    $('#fitNote').textContent = fittingNote(res);
     for (const row of res.fittings) {
       const input = $('#fit-' + row.key);
       const price = $('#cost-' + row.key);
@@ -533,7 +684,7 @@ function update() {
   renderLayouts(plans, rooms, decor, res.lines[0]);
   lastResult = { res, decor, underlay, skirting };
   $('#total').textContent = rub(res.total);
-  $('#calcInfo').textContent = `Расчёт № ${state.number} · площадь ${rub(res.area)} м²` + (decor.price_date ? ' · ' + estimateNote(decor) : '');
+  $('#calcInfo').textContent = (rooms.some(r=>r.mode) ? 'Ламинат по площади с запасом · ' : '') + `Расчёт № ${state.number} · площадь ${rub(res.area)} м²` + (decor.price_date ? ' · ' + estimateNote(decor) : '');
 
   // Строки. Снятые галочкой — серым, чтобы можно было вернуть
   const lines = res.lines.slice();
@@ -581,7 +732,7 @@ const reserveNow = () => state.reserve ?? (anyDiag() ? S.reserve.diag : S.reserv
 // План раскладки комнаты; перебор вариантов дорогой — запоминаем по входным данным
 const planCache = new Map();
 function planFor(r, d) {
-  if (!hasBoard(d)) return null;
+  if (r.mode || !hasBoard(d)) return null;
   const key = [r.length, r.width, r.dir, r.scheme, d.board_len_mm, d.board_w_mm].join('|');
   if (!planCache.has(key)) {
     if (planCache.size > 200) planCache.clear();
@@ -637,6 +788,12 @@ function renderLayouts(plans, rooms, decor, laminate) {
     const r = rooms[i], el = document.createElement('div');
     el.className = 'layout';
     const title = rooms.length > 1 ? `Комната ${i + 1}` : 'Раскладка';
+    if (r.mode) {
+      const rate=r.diagonal?S.waste.diagonal:S.waste.straight;
+      el.innerHTML = '<div class="layout-head"><b>Комната '+(i+1)+'</b></div><p class="muted small">По площади '+rub(r.area)+' м² + '+rate+'% на подрезку. Без схемы раскроя.</p>';
+      box.appendChild(el);
+      return;
+    }
     if (!p) {
       el.innerHTML = `<div class="layout-head"><b>${title}</b></div><p class="muted small">Для этой комнаты схему построить не удалось — досок посчитано по площади с запасом.</p>`;
       box.appendChild(el);
@@ -715,7 +872,7 @@ function shareUrl() {
   p.set('room', RDIR);
   p.set('along', lay() ? '1' : '0');
   p.set('light', $('#dusk').value);
-  p.set('r', state.rooms.map(r => [parseNum(r.length), parseNum(r.width), r.doors, r.dir === 'diag' ? 1 : 0, r.dir, r.scheme].join(',')).join(';'));
+  p.set('r', state.rooms.map(RoomPlan.encode).join(';'));
   p.set('u', [!!lastResult?.underlay, !!lastResult?.skirting, state.use.accessories].map(Number).join(''));
   if (lastResult?.underlay) p.set('ul', lastResult.underlay.id);
   if (lastResult?.skirting) p.set('sk', lastResult.skirting.id);
@@ -734,9 +891,13 @@ function shareText() {
   const { res, decor, underlay, skirting } = lastResult;
   const out = [`Расчёт пола № ${state.number}`, `Ламинат EGGER: ${decor.name} (${decor.id})`,
     `Площадь: ${rub(res.area)} м²`, ''];
+  state.rooms.forEach((room,i)=>{
+    const r=roomNums(room);
+    if(r?.mode) out.push('Комната '+(i+1)+' · '+rub(r.area)+' м² + '+(r.diagonal?S.waste.diagonal:S.waste.straight)+'% на подрезку'+(r.run?' · под плинтус '+rub(r.run)+' м':''));
+  });
   if (res.boards) out.push(`Нужно купить ${purchaseText(res.lines[0])}: ${pl(decor.boards_floor, 'доска уйдёт', 'доски уйдут', 'досок уйдёт')} на пол, ещё ${decor.boards_reserve} — запас на случай скола или ошибки при резке.`, '');
   for (const l of res.lines) out.push(`${NAMES[l.key]}: ${lineDetail(l, decor, underlay, skirting)} — ${l.sum == null ? 'цена не учтена' : rub(l.sum) + ' руб.'}`);
-  if (res.fittings) out.push(fittingNote(res));
+  if (fittingNote(res)) out.push(fittingNote(res));
   out.push('', `${res.partial ? 'ПРОМЕЖУТОЧНАЯ СУММА' : 'ИТОГО'}: ${rub(res.total)} руб.`, `Цена ламината в «Материке» на ${$('#updated').textContent}.`);
   if (decor.price_date) out.push(estimateNote(decor));
   if (S.name || S.phone) out.push(`Консультант EGGER: ${[S.name, S.phone].filter(Boolean).join(', ')}`);
@@ -798,7 +959,7 @@ $('#qr').onclick = () => {
   logCalc(); state.shared = true;
   const q = qrcode(0, 'M');
   q.addData(shareUrl(), 'Byte');
-  q.make();
+  try { q.make(); } catch { toast('Для QR слишком много стен. Отправьте расчёт ссылкой.'); return; }
   $('#qrBox').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
   $('#qrDlg').showModal();
 };
@@ -999,7 +1160,7 @@ function applyViewerParams() {
     return;
   }
   const rooms = (params.get('r') || '').split(';').map(s => s.split(',')).filter(a => a.length >= 4)
-    .map(([l, w, dr, dg, dir, sc]) => ({ length: l, width: w, doors: +dr || 0, dir: ['long', 'cross', 'diag'].includes(dir) ? dir : (dg === '1' ? 'diag' : 'long'), scheme: ['deck', 'half', 'third'].includes(sc) ? sc : 'deck' }));
+    .map(RoomPlan.decode);
   if (rooms.length) state.rooms = rooms;
   const u = params.get('u') || '111';
   state.use = { underlay: u[0] === '1', skirting: u[1] === '1', accessories: u[2] === '1' };
