@@ -1,4 +1,5 @@
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=99';
+import {mount} from './plan-editor.js?v=100';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=100';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -198,11 +199,12 @@ function bindPlan(el,r) {
     b.onclick=()=>{r.mode=b.dataset.mode;renderRooms();};
   });
   find('.len').closest('.row').hidden=find('.doors').closest('.row').hidden=mode!=='rect';
-  find('.schemes').hidden=find('.schemes').previousElementSibling.hidden=mode!=='rect';
-  find('.dirs [data-v=cross]').hidden=mode!=='rect';
+  find('.schemes').hidden=find('.schemes').previousElementSibling.hidden=mode==='area';
+  find('.dirs [data-v=cross]').hidden=mode==='area';
   if(mode!=='rect') {
-    find('.dirs [data-v=long]').textContent='Прямо';
-    if(r.dir==='cross') r.dir='long';
+    find('.dirs [data-v=long]').textContent=mode==='draw'?'По ширине':'Прямо';
+    if(mode==='draw')find('.dirs [data-v=cross]').textContent='По высоте';
+    if(mode==='area'&&r.dir==='cross')r.dir='long';
   }
   find('.by-area').hidden=mode!=='area';
   find('.sketch').hidden=mode!=='draw';
@@ -280,7 +282,7 @@ function bindPlan(el,r) {
       list.append(row);
     });
   }
-  function refresh(){paint();changed();}
+  function refresh(){paint();find('.live-plan').resetSketch();changed();}
   function add(a) {
     if (!a || !RoomPlan.valid([...p,a])) {
       status.textContent='Нужен прямой угол без пересечений. До 40 стен, координаты до 50 м.';
@@ -289,6 +291,15 @@ function bindPlan(el,r) {
     p.push(a);refresh();
   }
   paint();
+  const host=find('.live-plan');
+  mount(host,r,{
+    current,skirting:()=>state.use.skirting?skirtingNow():null,
+    floors:enabledDecors,trims:()=>catalog.skirting,viewer:VIEWER,
+    texture:texFor,price:d=>rub(decorPrice(d)),pick:pickDecor,trim:chooseSkirting,
+    changed:()=>{paint();changed()},
+    direction:()=>el.querySelectorAll('.dirs button').forEach(b=>b.classList.toggle('on',b.dataset.v===r.dir)),
+    plan:()=>roomCuts(r)
+  });
   if(VIEWER) return;
   svg.onclick=e=>{
     if(RoomPlan.closed(p)) return;
@@ -327,6 +338,7 @@ function bindPlan(el,r) {
 
 function renderRooms() {
   const box = $('#rooms');
+  box.querySelectorAll('.live-plan').forEach(h=>h.release?.());
   box.innerHTML = '';
   state.rooms.forEach((r, i) => {
     const el = $('#roomTpl').content.firstElementChild.cloneNode(true);
@@ -388,12 +400,14 @@ const lay = () => LISTS[RDIR]?.xday.length ? LAY : '';   // папка укла�
 const setSrc = (img, src) => { if (!img.src.endsWith(src)) img.src = src; };
 function syncSkirting() {
   const item = state.use.skirting ? skirtingNow() : null;
+  if(!$('#wallView').hidden) renderWall();
   updateSkirting(RDIR === 'living', VIEWER, current(), catalog.skirting, item, chooseSkirting);
 }
 function chooseSkirting(id) {
   if (VIEWER) return;
   state.sk = id;
   $('#pickSkirting').value = id;
+  $('#initialSk').value = $('#installSk').value = id;
   syncSkirting();
   changed();
 }
@@ -516,6 +530,7 @@ function setRoom(r, show = true) {
   $$('#laySw button').forEach(b => b.classList.toggle('on', b.dataset.l === LAY));
   $$('#roomSw button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
   $('#dayNight').hidden = !NIGHT.length;
+  $('#altPick').hidden = VIEWER || RDIR==='living';
   if (!NIGHT.length) { $('#dusk').value = 0; $('#roomNight').style.opacity = 0; evening = false; }
   if (show && current()) { photoFloor(current()); renderFav(); }
 }
@@ -667,6 +682,7 @@ let lastResult = null;
 function changed() {
   if (state.shared) { state.number = calcNumber(); state.shared = false; }
   update();
+  syncFlow();
 }
 
 const fitKeys = ['corners','outer','joints','caps'];
@@ -754,8 +770,8 @@ function update() {
   renderSkCuts(res);
   $('#fitNote').textContent = fittingNote(res);
   $('#fitNote').hidden = !fittingNote(res);
+  lastResult = { res, decor, underlay, skirting, plans, rooms };
   renderLayouts(plans, rooms, decor, res.lines[0]);
-  lastResult = { res, decor, underlay, skirting };
   $('#total').textContent = rub(res.total);
   $('#totalLabel').textContent=res.missingRun?'Без плинтуса':res.partial?'Неполная сумма':'';
   $('#calcInfo').textContent = (rooms.some(r=>r.mode) ? 'Ламинат по площади с запасом · ' : '') + `Расчёт № ${state.number} · площадь ${rub(res.area)} м²` + (decor.price_date ? ' · ' + estimateNote(decor) : '');
@@ -841,6 +857,7 @@ function purchaseText(line) {
 }
 
 function renderLayouts(plans, rooms, decor, laminate) {
+  $$('#layoutBox .mapPreview,#installRooms .mapPreview').forEach(h=>h.release?.());
   const box = $('#layoutBox');
   box.innerHTML = '';
   layoutCanvases = [];
@@ -865,6 +882,7 @@ function renderLayouts(plans, rooms, decor, laminate) {
     if (r.mode) {
       const rate=r.diagonal?S.waste.diagonal:S.waste.straight;
       el.innerHTML = '<div class="layout-head"><b>Комната '+(i+1)+'</b></div><p class="muted small">По площади '+rub(r.area)+' м² + '+rate+'% на подрезку. Без схемы раскроя.</p>';
+      if(r.mode==='draw') el.append(planPreview(state.rooms[i]));
       box.appendChild(el);
       return;
     }
@@ -886,7 +904,9 @@ function renderLayouts(plans, rooms, decor, laminate) {
       el.querySelectorAll('.view-sw button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
       legend.textContent = LAY_LEGEND[state.view];
       texFor(decor).then(tex => {
+        if(!el.isConnected)return;
         const look = drawLayout(p, 'look', tex), plan = drawLayout(p, 'plan', null);
+        if(lastResult?.skirting) trimOnRect(look,r,lastResult.skirting);
         layoutCanvases[i] = { look, plan };
         pic.innerHTML = '';
         pic.appendChild(state.view === 'look' ? look : plan);
@@ -919,6 +939,11 @@ function fillPicks() {
   $('#pickUnderlay').innerHTML = opt(catalog.underlay, underlayNow());
   $('#pickUnderlay').parentElement.hidden = $('#setUnderlay').parentElement.hidden = !UNDERLAY_ENABLED || !catalog.underlay.length;
   $('#pickSkirting').innerHTML = '<option value="">Без плинтуса</option>' + opt(catalog.skirting, skirtingNow());
+  for (const id of ['#initialSk','#installSk']){
+    $(id).innerHTML=$('#pickSkirting').innerHTML;
+    $(id).value=$('#pickSkirting').value;
+    $(id).onchange=e=>chooseSkirting(e.target.value);
+  }
   if (current()) syncSkirting();
   $('#picks').hidden = !catalog.skirting.length && (!UNDERLAY_ENABLED || !catalog.underlay.length);
 }
@@ -1095,6 +1120,10 @@ function closeInvites() {
 }
 $('#inviteOpen').onclick = () => {
   if (VIEWER || ROLE !== 'owner' || $('#promo').hidden) return;
+  if(location.hostname==='127.0.0.1'||location.hostname==='localhost'){
+    window.open('https://pol-private-demo.private-demo.workers.dev/admin','_blank','noopener,noreferrer');
+    return;
+  }
   const panel = document.createElement('iframe');
   panel.title = 'Управление приглашениями';
   panel.src = 'https://pol-private-demo.private-demo.workers.dev/invite-panel';
@@ -1334,3 +1363,156 @@ addEventListener('pageshow', e => {
   state.rooms = [{ length: '', width: '', doors: 1, dir: 'long', scheme: 'deck' }]; state.reserve = null;
   if (catalog) renderRooms();
 });
+
+// Один расчёт на три шага и на сводное представление.
+function roomCuts(r){
+ const plan=lastResult?.res.skPlan;
+ if(!plan)return null;
+ let first=0;
+ for(const other of state.rooms){
+   if(other===r)break;
+   first+=skirtingSpans(roomNums(other)).filter(x=>Math.round(x*1000)>0).length;
+ }
+ const count=skirtingSpans(roomNums(r)).filter(x=>Math.round(x*1000)>0).length;
+ const boards=plan.boards.map(b=>b.filter(c=>c.span>=first&&c.span<first+count)
+   .map(c=>({...c,span:c.span-first}))).filter(b=>b.length);
+ return {boards,joints:boards.flat().length-count};
+}
+const stages=['pick','plan','lay','cost'];
+function planPreview(r){
+ const h=document.createElement('div');h.className='mapPreview live-plan';
+ mount(h,r,{current,viewer:true,preview:true,skirting:()=>lastResult?.skirting,texture:texFor,plan:()=>roomCuts(r)});
+ return h;
+}
+function trimOnRect(canvas,r,item){
+ const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ const a=Math.max(r.length,r.width),b=Math.min(r.length,r.width);
+ let doors=r.doors;
+ g.save();g.lineWidth=12;g.strokeStyle=item.color;g.shadowColor='#432b1a';g.shadowBlur=4;
+ for(const [x,y,dx,dy,len] of [[0,0,w,0,a],[0,h,w,0,a],[0,0,0,h,b],[w,0,0,h,b]]){
+  const n=Math.min(doors,Math.floor(len/.9+1e-9)),run=(len-n*.9)/(n+1);doors-=n;
+  for(let j=0;j<=n;j++){
+   const t=j*(run+.9)/len,u=t+run/len;
+   g.beginPath();g.moveTo(x+dx*t,y+dy*t);g.lineTo(x+dx*u,y+dy*u);g.stroke();
+  }
+ }
+ g.restore();
+}
+function install(){
+ const box=$('#installRooms');
+ if($('#layoutBox').parentNode!==box)box.append($('#layoutBox'));
+ box.querySelectorAll('.roomSettings').forEach(el=>el.remove());
+ if(!lastResult)return;
+ const {rooms,decor,skirting,res}=lastResult;
+ $('#layProduct').textContent=decor.name+' · '+decor.board_len_mm+' × '+decor.board_w_mm+' мм';
+ rooms.forEach((r,i)=>{
+  const card=document.createElement('div');card.className='roomSettings';
+  const layout=box.querySelectorAll('.layout')[i];
+  if(layout)layout.prepend(card);else box.append(card);
+  card.innerHTML='<h3>Комната '+(i+1)+' · '+rub(r.area??r.length*r.width)+' м²</h3>';
+  for(const cls of ['dirs','schemes']){
+   const source=$$('.room')[i].querySelector('.'+cls);
+   if(source.hidden)continue;
+   const control=source.cloneNode(true);
+   control.querySelectorAll('button').forEach(b=>b.onclick=()=>source.querySelector('[data-v="'+b.dataset.v+'"]').click());
+   card.append(source.previousElementSibling.cloneNode(true),control);
+  }
+ });
+ $('#spareCount').textContent=reserveNow();
+ $('#includeParts').hidden=!skirting||!!res.missingRun;
+ $('#withParts').checked=state.use.accessories;
+ $('#trimInfo').textContent=res.missingRun?'Для плинтуса нужны размеры стен.':skirting?skirting.name+' · '+res.skPlan?.qty+' планок. '+fittingNote(res):'Без плинтуса';
+}
+$('#less').onclick=()=>{state.reserve=Math.max(0,reserveNow()-1);changed()};
+$('#more').onclick=()=>{state.reserve=Math.min(50,reserveNow()+1);changed()};
+$('#withParts').onchange=e=>{state.use.accessories=e.target.checked;changed()};
+function syncFlow(){
+ $$('#rooms .live-plan').forEach(h=>h.sync?.());
+ const stage=document.body.dataset.step,i=stages.indexOf(stage),res=lastResult?.res,d=catalog&&current();
+ if(stage==='lay')install();
+ else if($('#installRooms').contains($('#layoutBox')))$('#layoutCard').append($('#layoutBox'));
+ $('#skMap').hidden=!res?.skPlan;
+ if(res?.skPlan){
+  $('#mapInfo').textContent=lastResult.skirting.name+' · '+res.skPlan.qty+' планок · стыков '+res.skPlan.joints;
+  $('#mapSections').innerHTML=res.skPlan.boards.map((cuts,j)=>'<div>№ '+(j+1)+' · '+cuts.map(c=>c.mm).join(' + ')+' мм</div>').join('')+'<p>'+$('#fitSpare').textContent+'</p>';
+ }
+ $('#backPlan').hidden=!!res||VIEWER;
+ $('#dockNote').textContent=stage==='pick'?d?.name||'Подбор':res?(res.partial?'Неполная сумма':'Всего · '+rub(res.area)+' м²'):'Для расчёта';
+ $('#dockValue').textContent=stage==='pick'?(d?rub(decorPrice(d))+' руб./м²':''):res?rub(res.total)+' руб.':'Укажите размеры';
+ $('#prevStep').hidden=i<=0;
+ $('#advance').textContent=['К комнате →','К укладке →','К смете →','Отправить'][i]||'';
+ $('#advance').disabled=i>0&&!res;
+ $$('#steps button').forEach((b,j)=>b.disabled=j>1&&b.dataset.step!=='all'&&!res);
+}
+function setStep(step){
+ document.body.dataset.step=step;
+ if(step==='pick'&&!VIEWER){
+   $('#floorPanel').prepend($('#ribbon'));$('#floorPanel').after($('#laySw'));$('#laySw').after($('.col-left .note'));
+ }else{
+   $('#q').after($('#ribbon'));$('#dayNight').after($('#laySw'));$('#floorPanel').before($('.col-left .note'));
+ }
+ $$('#steps button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.step===step)));
+ scrollTo(0,0);if(catalog)syncFlow();
+}
+$$('#steps button').forEach(b=>b.onclick=()=>setStep(b.dataset.step));
+$('#advance').onclick=()=>setStep(stages[stages.indexOf(document.body.dataset.step)+1]);
+$('#prevStep').onclick=()=>setStep(stages[stages.indexOf(document.body.dataset.step)-1]);
+$('#backPlan').onclick=()=>setStep('plan');
+if(VIEWER&&!params.has('d')){$('#steps').hidden=$('#whole').hidden=true;setStep('pick')}
+else setStep(VIEWER?'all':'pick');
+
+
+import {samples as wallSamples} from './sk-data.js?v=100';
+function renderWall(){
+ const d=current(),item=state.use.skirting && skirtingNow(),sample=wallSamples[item?.id];
+ const c=$('#wallTrim'),caption=$('#wallCaption');
+ $('#wallFloor').style.cssText=swatchStyle(d);
+ c.hidden=!item;
+ c.dataset.profile=item?.id||'';
+ caption.textContent=item?item.name+' · '+item.height_mm+' мм':'Без плинтуса';
+ if(!item)return;
+ c.height=Math.round(item.height_mm*1.6);
+ const ctx=c.getContext('2d');
+ ctx.fillStyle=item.color||'#ddd6cc';ctx.fillRect(0,0,c.width,c.height);
+ const fallback=()=>{if(c.dataset.profile===item.id)caption.textContent+=' · условный цвет, нет фото'};
+ if(!sample)return fallback();
+ const img=new Image();
+ img.onerror=fallback;
+ img.onload=()=>{
+  if(c.dataset.profile!==item.id)return;
+  const [x,y,z,X,Y,Z]=sample.rect;
+  for(let i=0;i<c.width;i++){
+   const u=1-Math.abs(1-(i/400)%2);
+   ctx.drawImage(img,(x+u*(X-x))*img.width/100,(y+u*(Y-y))*img.height/100,
+    Math.max(1,(X-x)*img.width/40000),((z-y)+u*(Z-Y-z+y))*img.height/100,i,0,1,c.height);
+  }
+  const shade=ctx.createLinearGradient(0,0,0,c.height);
+  shade.addColorStop(0,'#ffffff50');shade.addColorStop(.12,'#fff0');shade.addColorStop(.87,'#29170b00');shade.addColorStop(1,'#29170b33');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,c.width,c.height);
+ };
+ img.src='data/skirting/'+sample.file;
+}
+const places=$$('#viewPlace button');
+places.forEach((b,i)=>b.onclick=()=>{
+ $('.col-left').classList.toggle('atWall',!!i);
+ $('#wallView').hidden=!i;
+ places.forEach(el=>{el.classList.toggle('on',el===b);el.setAttribute('aria-pressed',String(el===b))});
+ if(i&&catalog&&current())renderWall();
+});
+const palette=document.createElement('div');
+palette.id='wallColors';
+palette.setAttribute('role','group');
+palette.setAttribute('aria-label','Цвет стены');
+palette.textContent='Стена';
+$('#wallView').before(palette);
+for(const [name,color] of [['Белая','#ffffff'],['Бежевая','#ebe6db'],['Серая','#a5a6a7'],['Шалфейная','#82917e'],['Синяя','#475e76'],['Графитовая','#303135']]){
+ const b=document.createElement('button');
+ b.type='button';b.title=name;b.setAttribute('aria-label',name);
+ b.style.setProperty('--swatch',color);
+ b.setAttribute('aria-pressed',String(name==='Бежевая'));
+ b.onclick=()=>{
+  $('#wallView').style.background=name==='Бежевая'?'':'linear-gradient(115deg,#ffffff10,#00000014),'+color;
+  for(const btn of palette.children)btn.setAttribute('aria-pressed',String(btn===b));
+ };
+ palette.append(b);
+}

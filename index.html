@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=99">
+  <link rel="stylesheet" href="style.css?v=100">
 </head>
 <body>
   <header class="top">
@@ -20,8 +20,18 @@
   <div id="viewerBar" class="viewer-bar" hidden></div>
 
   <!-- Гостиная с выбранным полом (готовые картинки по каждому декору, data/living/<id>.jpg) -->
-  <div class="layout-cols">
+  <nav id="steps" aria-label="Разделы приложения">
+ <button data-step="pick">Подбор</button><button data-step="plan">Комната</button><button data-step="lay">Укладка</button><button data-step="cost">Смета</button><button id="whole" data-step="all">Старая версия</button>
+</nav>
+<div class="layout-cols">
   <div class="col-left">
+  <div class="seg rooms-sw promo-only" id="viewPlace">
+    <button class="on" aria-pressed="true">В комнате</button><button aria-pressed="false">У стены</button>
+  </div>
+  <div id="wallView" hidden>
+    <div id="wallFloor"></div><canvas id="wallTrim" width="1200"></canvas>
+    <small id="wallCaption"></small>
+  </div>
   <div class="seg rooms-sw" id="roomSw" hidden></div>
   <div class="scene"><img id="roomImg" alt="Гостиная с выбранным полом"><img id="roomNight" class="night" alt="">
     <canvas id="skLayer" width="1600" height="1067" hidden aria-hidden="true"></canvas>
@@ -51,6 +61,7 @@
   </dialog>
   <label class="daynight" id="dayNight" hidden><span>☀️ День</span><input type="range" id="dusk" min="0" max="100" value="0" aria-label="От дня к вечеру"><span>🌙 Вечер</span></label>
   <div class="seg rooms-sw" id="laySw" hidden><button data-l="">Доски от окна</button><button data-l="x/">Вдоль окна</button></div>
+  <div id="altPick" class="decor-box promo-only" hidden><label>Плинтус для расчёта<select id="initialSk" class="big"></select></label><small>Примерка на фото доступна в гостиной.</small></div>
   <button class="btn main" id="choiceShare" hidden>Поделиться выбором</button>
   <p class="note">Цвет на экране может отличаться. Сравните с образцом на стенде.</p>
 
@@ -88,16 +99,29 @@
   <main>
     <!-- Экран «Размеры» -->
     <section class="card" id="sizes">
-      <h2>Размеры</h2>
+      <h2>Комнаты</h2>
       <div id="rooms"></div>
       <button id="addRoom" class="btn ghost">+ комната</button>
     </section>
 
+    <section class="card" id="install">
+      <h2>Укладка</h2>
+      <p class="productSummary" id="layProduct"></p>
+      <div id="installRooms"></div>
+      <div id="extra" class="res-row promo-only"><label>Запас досок на весь заказ</label><span class="stepper"><button id="less" aria-label="Уменьшить запас">−</button><b id="spareCount"></b><button id="more" aria-label="Увеличить запас">+</button></span></div>
+      <div id="trimOptions">
+        <h3>Плинтус</h3>
+        <select id="installSk" class="big promo-only" aria-label="Плинтус для укладки"></select>
+        <p id="trimInfo"></p>
+        <label id="includeParts" class="promo-only"><input type="checkbox" id="withParts"> Включить фурнитуру в смету</label>
+      </div>
+    </section>
     <!-- Раскладка досок — всегда на виду, сразу после размеров -->
-    <section class="card" id="layoutCard"><div id="layoutBox" class="layout-box"><p class="muted small">Введите размеры комнаты — здесь появится раскладка досок.</p></div></section>
+    <section class="card" id="layoutCard"><h2>Раскладка</h2><div id="layoutBox" class="layout-box"><p class="muted small">Введите размеры комнаты — здесь появится раскладка досок.</p></div></section>
 
     <!-- Экран «Расчёт» -->
-    <section class="card" id="result">
+    <section class="card" id="skMap"><h2>Раскладка плинтуса</h2><p id="mapInfo"></p><div id="mapSections"></div></section>
+    <section class="card" id="result"><h2>Смета</h2><button class="btn ghost" id="backPlan" hidden>Заполнить размеры</button>
       <strong id="totalLabel"></strong>
       <div class="total"><span id="total">—</span> <small>руб.</small></div>
       <div class="muted" id="calcInfo"></div>
@@ -121,6 +145,7 @@
   </main>
   </div>
 
+  <div id="dock"><button id="prevStep" aria-label="Предыдущий этап">←</button><div><small id="dockNote">Пол за минуту</small><strong id="dockValue"></strong></div><button id="advance" class="btn main">К размерам →</button></div>
   <!-- Окно QR -->
   <dialog id="cmpDialog" class="dlg cmp-dialog" aria-labelledby="cmpTitle">
   <header><h2 id="cmpTitle">Сравнение полов</h2><button id="cmpClose" class="btn ghost" aria-label="Закрыть">×</button></header>
@@ -231,6 +256,8 @@
         <p class="area-info small">Для расчёта пола достаточно площади. Для плинтуса выберите «Размеры» или «Нарисовать».</p>
       </div>
       <div class="sketch" hidden>
+        <div class="live-plan"></div>
+        <details class="precise"><summary>Стены по сантиметрам и список дверей</summary>
         <div class="draw-status small" aria-live="polite"></div>
         <svg viewBox="0 0 320 320" aria-label="Контур комнаты"></svg>
         <details class="wall-list small" hidden><summary>Длины и направления стен</summary><span></span></details>
@@ -249,6 +276,7 @@
           </details>
         </div>
         <div class="openings small"></div>
+        </details>
       </div>
 
       <div class="row">
@@ -269,11 +297,11 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=99"></script>
-  <script src="room-plan.js?v=99"></script>
-  <script src="calc.js?v=99"></script>
-  <script src="layout.js?v=99"></script>
-  <script src="layout-view.js?v=99"></script>
-  <script type="module" src="app.js?v=99"></script>
+  <script src="lib/qrcode.js?v=100"></script>
+  <script src="room-plan.js?v=100"></script>
+  <script src="calc.js?v=100"></script>
+  <script src="layout.js?v=100"></script>
+  <script src="layout-view.js?v=100"></script>
+  <script type="module" src="app.js?v=100"></script>
 </body>
 </html>

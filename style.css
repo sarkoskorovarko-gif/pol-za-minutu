@@ -338,3 +338,73 @@ html:has(#floorView[open]) { overflow:hidden }
 #inviteClose { width:44px; height:44px; border:0; background:var(--bg); color:var(--accent); border-radius:50%; font-size:26px }
 #invitePanel iframe { width:100%; height:100%; border:0; display:block }
 #inviteDialog a { color:var(--accent); text-align:center; font-size:14px; padding:12px; border-top:1px solid var(--line) }
+
+#steps {display:flex;position:sticky;top:51px;z-index:28;gap:4px;background:#fcfaf7;border-bottom:1px solid var(--line);padding:4px max(8px,calc((100vw - 760px)/2))}
+#steps button {background:none;border:0;border-bottom:3px solid transparent;flex:1;min-height:44px;font:600 15px system-ui;color:#675a51;cursor:pointer}
+#steps [aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent)}
+#steps [data-step=all]{flex:.65}
+body[data-step=pick] main,body[data-step=plan] .col-left,body[data-step=cost] .col-left,body[data-step=cost] #sizes,body[data-step=plan] #layoutCard,body[data-step=plan] #result,body[data-step=all] #dock,body[data-step=cost] #dock,body.viewer #dock{display:none}
+body:not([data-step=all]) .layout-cols{display:block;max-width:900px;margin:auto}
+body[data-step=cost] main{display:flex;flex-direction:column;max-width:740px;margin:auto}
+body[data-step=cost] #result{order:-1}
+body[data-step=plan] main{max-width:740px;margin:auto}
+body[data-step=plan] #sizes{padding:10px}
+body[data-step=plan] #sizes>h2{display:none}
+body[data-step=plan] .room:first-child{padding-top:0;border:0}
+#dock{position:fixed;inset:auto 0 0;background:#fffdf9;z-index:25;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px max(14px,calc((100vw - 700px)/2)) max(10px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px #25190e16}
+#dock>div{min-width:0}#dock small,#dock strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dock small{color:#705f53;font-size:13px}
+#dock button{width:auto;margin:0;font-size:15px;flex-shrink:0;min-height:46px}
+body:not(.viewer):is([data-step=pick],[data-step=plan]) .layout-cols{padding-bottom:100px}
+body:has(.live-plan.big){overflow:hidden}
+body[data-step=pick] #floorPanel .rooms-sw{margin:8px 0 0;padding:0;max-width:none}
+body[data-step=pick] #floorPanel #ribbon{padding-top:2px}
+body[data-step=pick] #floorPanel .tile .sw{height:60px}
+body[data-step=pick] #materialTabs button, body[data-step=pick] #roomSw button{min-height:44px}
+body[data-step=pick] #dayNight{margin-top:0;min-height:42px}
+body[data-step=pick] #floorPanel{margin-top:3px}
+#steps{z-index:29}
+@media(min-width:1000px){body[data-step=pick] .layout-cols{max-width:780px}}
+
+
+body:has(.live-plan.big) :is(#dock,#steps,body>header.top){visibility:hidden}
+.live-plan{position:relative}
+.precise{margin-top:8px}
+#backPlan{margin-bottom:14px}
+@media(max-width:380px){#steps button{font-size:13px;padding:0 3px}}
+
+#steps{gap:0;padding:0 max(2px,calc((100vw - 760px)/2));counter-reset:stage}
+#steps button{font-size:clamp(11px,3.35vw,15px);padding:4px 0 7px;min-width:0}
+#steps button:before{display:block;counter-increment:stage;content:counter(stage);border-radius:50%;width:21px;line-height:21px;background:#eee7df;margin:0 auto 2px;font-size:12px}
+#steps [aria-pressed=true]:before{background:#793f22;color:white}
+#steps button:disabled{opacity:.55}
+body:not([data-step=lay]) #install,body:not([data-step=lay]) #skMap,body[data-step=cost] #layoutCard,body[data-step=cost] #fitBox,body[data-step=plan] .room>:is(.dirs,.schemes,.lbl),body[data-step=lay] :is(.col-left,#sizes,#result),body[data-step=lay] #layoutCard,#installRooms .res-row,#installRooms .layout-head b,.roomSettings:not(#installRooms *){display:none}
+body[data-step=lay] main{max-width:740px;margin:auto;padding-bottom:100px}
+#install h3,#skMap h2{margin:18px 0 10px}
+#install .lbl{font-size:14px;margin:12px 0 6px}
+#install .seg button{font-size:14px}
+#installRooms canvas{display:block;width:100%;margin:12px auto}
+#installRooms .live-plan{margin:12px 0}
+#install p,#skMap p{font-size:14px;color:#66594f;line-height:1.45}
+#extra,#includeParts{display:flex;align-items:center;justify-content:space-between;margin-top:12px;gap:8px}
+#includeParts{justify-content:flex-start}
+#mapSections div{border-top:1px solid var(--line);padding:9px}
+#dock #prevStep{background:#f1e7de;border:0;border-radius:12px;width:42px}
+#dock>div{flex:1}
+@media(max-width:390px){#dock button{font-size:14px;padding:7px}#dock{gap:8px}#dock strong{font-size:14px}}
+
+
+.atWall :is(.scene,#roomSw,#dayNight,#laySw,#altPick small){display:none!important}
+#viewPlace button{min-height:44px}
+#wallView{position:relative;overflow:hidden;margin:10px 12px;aspect-ratio:1.75;border-radius:18px;background:linear-gradient(115deg,#f3efe8,#d9d4c8);box-shadow:var(--shadow)}
+#wallFloor{position:absolute;inset:56% 0 -90%;background-size:100% auto;transform-origin:top;transform:perspective(750px) rotateX(55deg)}
+#wallTrim{position:absolute;bottom:44%;left:0;width:100%;box-shadow:0 -4px 9px #392a1714,0 3px 6px #24170955;border-top:2px solid #ffffff44}
+#wallCaption{position:absolute;top:10px;left:10px;right:10px;width:fit-content;max-width:calc(100% - 20px);background:#ffffffde;padding:5px 10px;border-radius:12px;font-size:12px}
+#wallColors{display:none}
+.atWall #wallColors{display:flex;align-items:center;justify-content:center;gap:2px;font-size:14px}
+#wallColors button{width:clamp(36px,11vw,44px);height:44px;background:none;border:0;padding:0;cursor:pointer}
+#wallColors button:after{content:'';display:block;margin:auto;width:26px;height:26px;border-radius:50%;background:var(--swatch);border:1px solid #0002}
+#wallColors [aria-pressed=true]:after{outline:2px solid #753e22;outline-offset:2px}
+
+#steps #whole{flex:1;line-height:1.15;padding:2px;white-space:normal;border-left:1px solid var(--line)}
+#steps #whole:before{display:none}
