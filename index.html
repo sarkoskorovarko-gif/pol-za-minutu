@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=102">
+  <link rel="stylesheet" href="style.css?v=103">
 </head>
 <body>
   <header class="top">
@@ -35,7 +35,7 @@
   <div class="seg rooms-sw" id="roomSw" hidden></div>
   <div class="scene"><img id="roomImg" alt="Гостиная с выбранным полом"><img id="roomNight" class="night" alt="">
     <canvas id="skLayer" width="1600" height="1067" hidden aria-hidden="true"></canvas>
-    <button id="floorZoom" aria-haspopup="dialog" disabled>
+    <button aria-label="Пол крупно" title="Пол крупно" id="floorZoom" aria-haspopup="dialog" disabled>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg>Пол крупно
     </button>
     <button id="skZoom" hidden>Плинтус крупно</button>
@@ -45,10 +45,10 @@
     <button id="skTab" aria-pressed="false">Плинтус</button>
   </div>
   <div class="decor-box" id="skStatus" hidden>
-    <span id="skLabel"></span><button id="skClear" class="promo-only">Убрать</button>
+    <span id="chosenTrim" aria-hidden="true"></span><span id="skLabel"></span><button id="skClear" class="promo-only">Убрать</button>
   </div>
   <section class="decor-box" id="skPanel" hidden aria-label="Подбор плинтуса">
-    <div id="skQuick"></div>
+    <button id="trimOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Все модели с фото</button><div id="skQuick"></div>
     <div id="skRibbon" class="ribbon"></div>
     <select id="skAll" class="big" aria-label="Все плинтусы"></select>
     <div class="muted small">В ленте — модели с фото. Остальные можно добавить только в расчёт.</div>
@@ -67,6 +67,7 @@
 
   <!-- Декоры: соседи по тону, лента, ползунки, фильтры -->
   <section class="decor-box" id="floorPanel">
+    <div class="browseActions"><button id="gridOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Каталог <span id="gridCount"></span></button><button id="compareNow" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 5H3v14h5m8-14h5v14h-5M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg>Сравнить</button></div>
     <div class="decor-now">
       <button id="lighter" class="nb" aria-label="Светлее"></button>
       <div class="decor-name"><b id="decorName">—</b><span id="decorInfo" class="muted small"></span></div>
@@ -149,15 +150,19 @@
 
   <div id="dock"><button id="prevStep" aria-label="Предыдущий этап">←</button><div><small id="dockNote">Пол за минуту</small><strong id="dockValue"></strong></div><button id="advance" class="btn main">К размерам →</button></div>
   <!-- Окно QR -->
+  <dialog id="gallery" aria-labelledby="galleryTitle">
+  <header><div><h2 id="galleryTitle">Каталог</h2><small id="found" aria-live="polite"></small></div>
+  <button id="resetGallery">Сбросить</button><button id="closeGallery" aria-label="Закрыть каталог" autofocus>×</button></header>
+  <div id="galleryList"></div></dialog>
   <dialog id="cmpDialog" class="dlg cmp-dialog" aria-labelledby="cmpTitle">
   <header><h2 id="cmpTitle">Сравнение полов</h2><button id="cmpClose" class="btn ghost" aria-label="Закрыть">×</button></header>
   <div class="cmp-cols"><label>Слева<select id="cmpLeft"></select></label><label>Справа<select id="cmpRight"></select></label></div>
   <div id="cmpPhoto">
     <div class="cmp-layer cmp-left"><img alt=""><img alt=""></div>
     <div class="cmp-layer"><img alt=""><img alt=""></div>
-    <i aria-hidden="true">↔</i><input type="range" id="cmpSplit" aria-label="Граница сравнения" min="0" max="100">
+    <i aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-6 6 6 6m6-12 6 6-6 6"/></svg></i><input type="range" id="cmpSplit" aria-label="Граница сравнения" min="0" max="100">
   </div>
-  <p id="cmpMissing" hidden>Для этой пары в выбранной комнате пока нет обоих фото.</p>
+  <div id="comparePrices" class="cmp-cols"><strong></strong><strong></strong></div><p id="cmpMissing" hidden>Для этой пары в выбранной комнате пока нет обоих фото.</p>
   <label id="cmpLightRow">День <input type="range" id="cmpLight" aria-label="Освещение обоих полов" min="0" max="100"> Вечер</label>
   <div class="cmp-cols"><button class="btn ghost" data-choose-side="0">Выбрать левый</button><button class="btn ghost" data-choose-side="1">Выбрать правый</button></div>
   <button class="btn main" id="cmpShare">Отправить сравнение</button>
@@ -299,11 +304,11 @@
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=102"></script>
-  <script src="room-plan.js?v=102"></script>
-  <script src="calc.js?v=102"></script>
-  <script src="layout.js?v=102"></script>
-  <script src="layout-view.js?v=102"></script>
-  <script type="module" src="app.js?v=102"></script>
+  <script src="lib/qrcode.js?v=103"></script>
+  <script src="room-plan.js?v=103"></script>
+  <script src="calc.js?v=103"></script>
+  <script src="layout.js?v=103"></script>
+  <script src="layout-view.js?v=103"></script>
+  <script type="module" src="app.js?v=103"></script>
 </body>
 </html>

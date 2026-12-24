@@ -78,7 +78,7 @@ function drawLayout(plan, mode, tex) {
 
   plan.rows.forEach(r => r.pieces.forEach((p, j) => {
     const [X, Y, Wd, Ht] = at(p.x, r.y, p.len, r.w);
-    if (mode === 'look' && tex) {
+    if ((mode === 'look'||mode==='studio') && tex) {
       const { img, seg } = tex;
       const band = seg.bands[Math.floor(rnd(r.i + 1, j + 7) * seg.bands.length)];
       const s = band.segs[Math.floor(rnd(r.i + 3, j + 11) * band.segs.length)];
@@ -96,7 +96,7 @@ function drawLayout(plan, mode, tex) {
       g.fillStyle = LAY_COLORS[p.src];
       g.fillRect(X, Y, Wd, Ht);
     }
-    g.strokeStyle = 'rgba(40,28,18,.55)'; g.lineWidth = 1;
+    g.strokeStyle = mode==='studio'?'rgba(40,28,18,.14)':'rgba(40,28,18,.55)'; g.lineWidth = 1;
     g.strokeRect(X + .5, Y + .5, Wd - 1, Ht - 1);
 
     if (mode === 'look' && p.src === 'spare') {   // кусок из остатка: штриховка и оранжевая рамка
@@ -142,7 +142,7 @@ function drawLayout(plan, mode, tex) {
   g.font = '600 22px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   // подпись у каждого подрезанного куска: шрифт уменьшаем, пока не влезет; у диагонали — внутрь комнаты
   const [rx0, ry0, rx1, ry1] = diag ? [G * k, G * k, (G + plan.room.a) * k, (G + plan.room.b) * k] : [0, 0, c.width, c.height];
-  for (let [x, y, t, big, small, vert] of labels) {
+  for (let [x, y, t, big, small, vert] of (mode==='studio'?[]:labels)) {
     x = Math.min(Math.max(x, rx0 + 16), rx1 - 16); y = Math.min(Math.max(y, ry0 + 10), ry1 - 10);
     // крупно, насколько позволяет кусок: высота цифр — почти вся ширина доски
     g.font = '700 100px system-ui, sans-serif';

@@ -1,5 +1,5 @@
-import {mount} from './plan-editor.js?v=102';
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=102';
+import {mount} from './plan-editor.js?v=103';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=103';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -104,7 +104,7 @@ function pickDecor(id) {
     + (d.in_stock ? '' : ' · нет в наличии') + (d.texture ? '' : ' · фото декора пока нет');
   $$('#ribbon .tile').forEach(t => t.classList.toggle('on', t.dataset.id === id));
   const strip=$('#ribbon'), active=strip.querySelector('.tile.on');
-  if(active&&strip.clientWidth){
+  if(active&&strip.clientWidth&&!$('#gallery').open){
     const dx=active.getBoundingClientRect().left-strip.getBoundingClientRect().left+(active.offsetWidth-strip.clientWidth)/2;
     strip.scrollBy({left:dx,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
@@ -117,6 +117,8 @@ function pickDecor(id) {
 // Лента декоров
 function renderRibbon() {
   const list = visibleDecors();
+  $('#gridCount').textContent=list.length;
+  if($('#gallery').open)galleryCount();
   $('#ribbon').innerHTML = list.length ? '' : '<p class="muted small">Нет декоров под этот фильтр</p>';
   for (const d of list) {
     const t = document.createElement('button');
@@ -127,7 +129,14 @@ function renderRibbon() {
       + (badge ? `<span class="badge b-${d.promotion ? 'sale' : S.decors[d.id].badge}">${badge}</span>` : '')
       + `<span class="tn">${esc(d.name)}</span><span class="tp">${rub(decorPrice(d))}</span>`;
     t.onclick = () => pickDecor(d.id);
+    t.title=d.name+' · '+d.id;
+    const code=document.createElement('span');code.className='productCode';code.textContent=d.id;
+    t.querySelector('.tp').before(code);
     $('#ribbon').appendChild(t);
+  }
+  if($('#gallery').open){
+    $$('#ribbon .tile').forEach(t=>t.classList.toggle('on',t.dataset.id===state.decorId));
+    return;
   }
   if (!list.some(d => d.id === state.decorId) && list.length) pickDecor(list[0].id);
   else pickDecor(state.decorId);
@@ -406,6 +415,7 @@ const setSrc = (img, src) => { if (!img.src.endsWith(src)) img.src = src; };
 function syncSkirting() {
   const item = state.use.skirting ? skirtingNow() : null;
   if(!$('#wallView').hidden) renderWall();
+  paintProfile($('#chosenTrim'),item);
   updateSkirting(RDIR === 'living', VIEWER, current(), catalog.skirting, item, chooseSkirting);
 }
 function chooseSkirting(id) {
@@ -560,6 +570,9 @@ function renderFav() {
   $('#favBtn').classList.toggle('on', on);
   $('#favBtn').setAttribute('aria-label', on ? 'Убрать из избранного' : 'В избранное');
   const list = FAV.map(byId).filter(d => d.id);
+  const canCompare=enabledDecors().filter(d=>ROOM.includes(d.id));
+  $('#compareNow').disabled=canCompare.length<2||!ROOM.includes(state.decorId);
+  $('#compareNow').title=$('#compareNow').disabled?'Для сравнения нужны два фото в этой комнате':'Сравнить два декора';
   $('#favs').hidden = !list.length;
   $('#cmpOpen').hidden = list.length < 2;
   $('#favCount').textContent = list.length ? `(${list.length})` : '';
@@ -570,6 +583,7 @@ function renderFav() {
     t.innerHTML = `<img src="${roomSrc(d.id)}" alt="" loading="lazy"><span class="tn">${esc(d.name)}</span>`
       + `<span class="tp">${rub(decorPrice(d))} руб/м²</span><button class="x" aria-label="Убрать">×</button>`;
     t.onclick = () => pickDecor(d.id);
+    t.title=d.name+' · '+d.id;
     t.querySelector('.x').onclick = e => { e.stopPropagation(); FAV = FAV.filter(x => x !== d.id); saveFav(); renderFav(); };
     $('#favList').appendChild(t);
   }
@@ -585,6 +599,7 @@ function comparePair() {
 
 function showComparison() {
   const pair = comparePair();
+  $$('#comparePrices strong').forEach((el,i)=>el.textContent=pair[i]+' · '+rub(decorPrice(byId(pair[i])))+' руб./м²');
   const available = pair.every(id => ROOM.includes(id));
   $('#cmpPhoto').hidden = !available;
   $('#cmpMissing').hidden = available;
@@ -602,8 +617,8 @@ function showComparison() {
   });
 }
 
-function openComparison(split = 50) {
-  const ids = [...new Set(FAV)].filter(id => byId(id).id);
+function openComparison(split = 50, choices=FAV) {
+  const ids = [...new Set(choices)].filter(id => byId(id).id);
   if (ids.length < 2) return;
   const selects = [$('#cmpLeft'), $('#cmpRight')];
   selects.forEach((select, i) => {
@@ -631,6 +646,7 @@ $('#cmpLight').oninput = showComparison;
 $$('[data-choose-side]').forEach(button => button.onclick = () => {
   const id = comparePair()[Number(button.dataset.chooseSide)];
   $('#cmpDialog').close();
+  if(!visibleDecors().some(x=>x.id===id))setBrowseFilter({color:null,cls:null,thick:null,water:false,sale:false,q:''});
   $('#dusk').value = $('#cmpLightRow').hidden ? 0 : $('#cmpLight').value;
   $('#dusk').oninput();
   pickDecor(id);
@@ -1569,6 +1585,7 @@ function syncFlow(){
  if(stage==='lay')install();
  else if($('#installRooms').contains($('#layoutBox')))$('#layoutCard').append($('#layoutBox'));
  cutChecklist(stage);
+ renderStudio(stage,d);
  $('#skMap').hidden=!res?.skPlan;
  if(res?.skPlan){
   $('#mapInfo').textContent=lastResult.skirting.name+' · '+res.skPlan.qty+' планок · стыков '+res.skPlan.joints;
@@ -1592,7 +1609,7 @@ function setStep(step){
    $('#altPick').before($('#dayNight'));
  }
  if(step==='pick'&&!VIEWER){
-   $('#floorPanel').prepend($('#ribbon'));$('#floorPanel').after($('#laySw'));$('#laySw').after($('.col-left .note'));
+   $('#floorPanel .browseActions').after($('#ribbon'));$('#floorPanel').after($('#laySw'));$('#laySw').after($('.col-left .note'));
  }else{
    $('#q').after($('#ribbon'));$('#dayNight').after($('#laySw'));$('#floorPanel').before($('.col-left .note'));
  }
@@ -1607,7 +1624,7 @@ if(VIEWER&&!params.has('d')){$('#steps').hidden=$('#whole').hidden=true;setStep(
 else setStep(VIEWER?'all':'pick');
 
 
-import {samples as wallSamples} from './sk-data.js?v=102';
+import {samples as wallSamples} from './sk-data.js?v=103';
 function renderWall(){
  const d=current(),item=state.use.skirting && skirtingNow(),sample=wallSamples[item?.id];
  const c=$('#wallTrim'),caption=$('#wallCaption');
@@ -1891,3 +1908,222 @@ $('#masterPdf').onclick=()=>{
   }catch(e){console.error(e);$('#pdfError').hidden=false}
   finally{button.disabled=false}
 };
+
+function roomModel(c,L,W,tex,plan,trim,doors,flip){
+ const g=c.getContext('2d'),k=470/(L+W),a=L*k,b=W*k,h=94;
+ c.width=1500;c.height=1000;g.scale(2.5,2.5);
+ const project=(x,y,z=0)=>[65+b+x-y,116+(x+y)*.452-z];
+ function poly(points,color){
+   g.beginPath();points.forEach((v,i)=>i?g.lineTo(...project(...v)):g.moveTo(...project(...v)));g.closePath();g.fillStyle=color;g.fill();
+ }
+ function flat(x,y,w,d,z,color){poly([[x,y,z],[x+w,y,z],[x+w,y+d,z],[x,y+d,z]],color)}
+ function side(x,y,w,z,t,color){poly([[x,y,z],[x+w,y,z],[x+w,y,t],[x,y,t]],color)}
+ function left(x,y,d,z,t,color){poly([[x,y,z],[x,y+d,z],[x,y+d,t],[x,y,t]],color)}
+ function block(x,y,z,w,d,t,top,front,end){
+   side(x,y+d,w,z,z+t,front);left(x+w,y,d,z,z+t,end);flat(x,y,w,d,z+t,top);
+ }
+ const gradient=(x,y,X,Y,...colors)=>{const f=g.createLinearGradient(x,y,X,Y);colors.forEach((v,i)=>f.addColorStop(i/(colors.length-1),v));return f};
+ g.save();g.shadowColor='#172e285e';g.shadowBlur=46;g.shadowOffsetY=30;flat(-5,-5,a+10,b+10,-5,'#5e7367');g.restore();
+ block(-5,-5,-11,a+10,b+10,10,'#fffdfa','#c2b9a7','#9ea49b');
+ const floor=plan&&tex?drawLayout(plan,'studio',tex):tex?.img;
+ flat(0,0,a,b,0,'#cfbca3');
+ if(floor){
+   g.save();g.translate(...project(0,0));g.transform(1,.452,-1,.452,0,0);
+   if(flip)g.transform(0,1,1,0,0,0);
+   g.drawImage(floor,0,0,flip?b:a,flip?a:b);g.restore();
+ }
+ flat(0,0,a,b,.1,gradient(300,120,300,314,'#33241444','#fff2','#bf762014'));
+ const doorW=Math.min(a, .9*k),n=Math.min(doors,Math.floor(a/doorW+1e-6)),segment=(a-n*doorW)/(n+1);
+ const wall=gradient(0,106,0,270,'#e1e9de','#b3c5b8');
+ left(0,-5,b+5,0,h,gradient(0,40,0,226,'#fbf8ee','#ddd6c9'));
+ flat(-6,-6,6,b+6,h,'#fffdf9');side(-6,b,6,0,h,'#c7c3b9');
+ if(trim)left(0,0,b,0,Math.max(3,k*trim.height_mm/1000),trim.color);
+ for(let i=0;i<=n;i++){
+   const x=i*(segment+doorW);
+   side(x,0,segment,0,h,wall);
+   if(trim)side(x,0,segment,0,Math.max(3,k*trim.height_mm/1000),trim.color);
+   if(i<n){
+    const u=x+segment;
+    side(u,0,doorW,75,h,wall);
+    side(u,0,doorW,0,75,'#667e73');
+    side(u+2,0,doorW-4,0,73,'#f8f6ea');
+    side(u+4,0,doorW-8,0,70,'#e6e5d9');
+    side(u+doorW*.7,-0,doorW*.18,33,36,'#4e6056');
+   }
+ }
+ flat(0,-6,a,6,h,'#fff');left(a,-6,6,0,h,'#9baca2');
+ if(b>48){
+   const y=b*.23,w=b*.54;
+   left(.4,y-4,w+8,26,83,'#b7b3a5');
+   left(1,y-2,w+4,27,82,'#fff');
+   left(1,y,w,30,79,gradient(0,56,0,187,'#b0d5df','#e3f2f1','#faffff'));
+   for(let j=1;j<=2;j++)left(1,y+w*j/3-1.6,3.2,29,81,'#fffffc');
+   left(1,y,w,64,67,'#fffffc');block(0,y-5,25,7,w+10,3,'white','#e1dfd5','#cbc8c0');
+   for(let j=0;j<3;j++)poly([[0,y+w*j/3,0],[a*.66,y+w*j/3-b*.11,0],[a*.66,y+w*(j+.92)/3-b*.11,0],[0,y+w*(j+.92)/3,0]],'#fff9d939');
+ }
+ if(a>99&&b>80){
+   const [X,Y]=project(a*.13,b*.18);
+   g.save();g.translate(X,Y);
+   function ellipse(x,y,rx,ry,c,angle=0){g.beginPath();g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);g.fillStyle=c;g.fill()}
+   ellipse(3,2,22,9,'#171f1938');
+   g.fillStyle=gradient(-14,0,14,0,'#fff9e8','#e7d8c0','#b89c7a');g.beginPath();g.moveTo(-14,-24);g.lineTo(-10,0);g.quadraticCurveTo(0,8,10,0);g.lineTo(14,-24);g.fill();
+   ellipse(0,-24,14,6,'#f9efe0');ellipse(0,-24,12,4,'#604533');
+   for(let j=0;j<22;j++){
+    const dx=Math.cos(2.4*j)*(10+(j*13)%17),dy=-30-(j*19)%37;
+    g.strokeStyle='#415d36';g.beginPath();g.moveTo(0,-23);g.lineTo(dx,dy);g.stroke();
+    ellipse(dx,dy,11,5,['#3d6748','#66854d','#2d513d','#88a366'][j%4],Math.atan2(dy+39,dx));
+   }
+   g.restore();
+ }
+ function dim(p,q,num,angle){
+   const [x,y]=p,[X,Y]=q;
+   g.save();g.translate((x+X)/2,(y+Y)/2);g.rotate(angle);g.strokeStyle='#87a099';g.lineWidth=1.2;
+   const len=Math.hypot(X-x,Y-y)/2;
+   g.font='600 21px Segoe UI, sans-serif';g.textAlign='center';g.fillStyle='#254f45';
+   const label=Number(num.toFixed(3)).toLocaleString('ru-RU')+' м',gap=g.measureText(label).width/2+8;
+   if(len>gap+5)for(const j of [-1,1]){g.beginPath();g.moveTo(j*gap,0);g.lineTo(j*len,0);g.moveTo(j*len,-5);g.lineTo(j*len,5);g.stroke()}
+   g.fillText(label,0,6);g.restore();
+ }
+ dim(project(0,b+25,-17),project(a,b+25,-17),L,Math.atan(.452));
+ dim(project(a+25,b,-17),project(a+25,0,-17),W,-Math.atan(.452));
+}
+function renderStudio(stage,d){
+ if(!d)return;
+ if(stage==='plan'){
+  $$('#rooms .room').forEach((el,i)=>{
+   const room=state.rooms[i],mode=room.mode||'rect';
+   if(mode==='draw')return;
+   let panel=el.querySelector('.model');
+   if(!panel){
+     panel=document.createElement('figure');panel.className='model';
+     panel.innerHTML='<canvas aria-label="Объёмный эскиз комнаты"></canvas><figcaption><span></span><strong></strong></figcaption>';
+     el.querySelector('.modes').after(panel);
+   }
+   const n=roomNums(room),area=mode==='area',L=n&&!area?n.length:5,W=n&&!area?n.width:4;
+   const caption=panel.querySelector('span'),size=panel.querySelector('strong');
+   caption.textContent=area?'Без привязки к форме':n?'Эскиз · проёмы условно':'Пример · 5 × 4 м';
+   size.textContent=n?rub(n.area??L*W)+' м²':'';
+   panel.classList.toggle('areaModel',area);
+   const rev=panel.rev=(panel.rev||0)+1;
+   const canvas=panel.querySelector('canvas'),p=lastResult?.plans[i];
+   texFor(d).then(tex=>{
+     if(!panel.isConnected||panel.rev!==rev)return;
+     if(area){panel.style.backgroundImage='url("'+$('#roomImg').src+'")';return}
+     roomModel(canvas,L,W,tex,p,state.use.skirting&&skirtingNow(),room.doors,W>L);
+     canvas.setAttribute('aria-label',(n?'Эскиз':'Пример')+' '+L+' × '+W+' м, '+d.name);
+   });
+  });
+ }
+ let box=$('#orderPreview');
+ if(stage!=='cost'||!lastResult){if(box)box.hidden=true;return}
+ if(!box){
+   box=document.createElement('aside');box.id='orderPreview';
+   box.innerHTML='<div class="orderPhoto"><canvas></canvas><div><small>Ваш выбор</small><b></b></div></div><div class="chosenMaterials"></div><button class="btn ghost">Изменить подбор</button>';
+   $('#result').before(box);box.querySelector('button').onclick=()=>setStep('pick');
+ }
+ box.hidden=false;
+ const {skirting}=lastResult;
+ box.querySelector('.orderPhoto b').textContent=d.name;
+ box.querySelector('.orderPhoto small').textContent=skirting&&(RDIR!=='living'||!wallSamples[skirting.id])?'Фото без выбранного плинтуса':'Ваш выбор';
+ const list=box.querySelector('.chosenMaterials');list.replaceChildren();
+ for(const item of [d,skirting].filter(Boolean)){
+   const row=document.createElement('div'),chip=document.createElement('i'),label=document.createElement('span');
+   if(item===d)chip.style.cssText=swatchStyle(d);else paintProfile(chip,item);
+   label.textContent=item===d?'Ламинат · '+d.id:'Плинтус · '+item.height_mm+' мм';
+   const name=document.createElement('b');name.textContent=item.name;label.append(name);row.append(chip,label);list.append(row);
+ }
+ const day=$('#roomImg'),night=$('#roomNight'),layer=$('#skLayer'),c=box.querySelector('canvas');
+ const rev=box.rev=(box.rev||0)+1;
+ Promise.allSettled([day.decode(),night.decode(),RDIR==='living'&&skirting?livingPhoto():null]).then(()=>{
+  if(box.rev!==rev||!day.naturalWidth)return;
+  c.width=1080;c.height=Math.round(1080*day.naturalHeight/day.naturalWidth);
+  const g=c.getContext('2d');g.drawImage(day,0,0,c.width,c.height);
+  if(night.naturalWidth){g.globalAlpha=Number(night.style.opacity||0);g.drawImage(night,0,0,c.width,c.height);g.globalAlpha=1}
+  if(!layer.hidden&&RDIR==='living'&&skirting)g.drawImage(layer,0,0,c.width,c.height);
+ });
+}
+
+const gallery=$('#gallery'), galleryList=$('#galleryList');
+let returnPoints=[],beforeFilter;
+function setBrowseFilter(next){
+ state.filter=next;
+ $('#q').value=next.q;$('#saleOnly').checked=next.sale;$('#waterOnly').checked=next.water;
+ renderFilters();renderRibbon();
+}
+function galleryCount(){
+ const trim=gallery.dataset.type==='trim';
+ $('#found').textContent=trim?'С фото · '+$('#skRibbon').childElementCount:
+   'Найдено '+visibleDecors().length+' из '+enabledDecors().length;
+ $('#resetGallery').hidden=trim||!Object.values(state.filter).some(Boolean);
+}
+function displayGallery(trim){
+ beforeFilter={...state.filter};
+ gallery.dataset.type=trim?'trim':'floor';
+ $('#galleryTitle').textContent=trim?'Плинтусы':'Ламинат';
+ const nodes=trim?[$('#skRibbon')]:[$('#q'),$('#colorFilter'),$('#floorPanel .more'),$('#ribbon')];
+ returnPoints=nodes.map(node=>{
+   const mark=document.createComment('catalog');node.before(mark);galleryList.append(node);
+   return [mark,node];
+ });
+ galleryCount();gallery.showModal();galleryList.scrollTop=0;
+}
+$('#gridOpen').onclick=()=>displayGallery(false);
+$('#trimOpen').onclick=()=>displayGallery(true);
+$('#closeGallery').onclick=()=>gallery.close();
+gallery.addEventListener('click',e=>{if(e.target===gallery&&e.target.getBoundingClientRect().top>e.clientY)gallery.close()});
+galleryList.addEventListener('click',e=>{
+ if(e.target.closest('.tile'))gallery.close('picked');
+});
+gallery.addEventListener('close',()=>{
+ const picked=gallery.returnValue==='picked';
+ gallery.returnValue='';
+ for(const [mark,node] of returnPoints)mark.replaceWith(node);
+ returnPoints=[];
+ if(!picked&&gallery.dataset.type==='floor')setBrowseFilter(beforeFilter);
+ const ribbon=gallery.dataset.type==='trim'?$('#skRibbon'):$('#ribbon');
+ const active=ribbon.querySelector('.tile.on');
+ if(active)ribbon.scrollLeft+=active.getBoundingClientRect().left-ribbon.getBoundingClientRect().left+(active.offsetWidth-ribbon.clientWidth)/2;
+ if(picked&&document.body.dataset.step==='pick')window.scrollTo({top:0,behavior:'instant'});
+});
+$('#resetGallery').onclick=()=>{
+ setBrowseFilter({color:null,cls:null,thick:null,water:false,sale:false,q:''});
+ galleryList.scrollTop=0;
+};
+$('#compareNow').onclick=()=>{
+ const valid=new Set(enabledDecors().map(d=>d.id).filter(id=>ROOM.includes(id)));
+ const ids=[state.decorId,...FAV,...visibleDecors().map(d=>d.id),...valid].filter(id=>valid.has(id));
+ openComparison(50,ids);
+};
+const divider=$('#cmpSplit');
+function dragComparison(e){
+ const b=$('#cmpPhoto').getBoundingClientRect();
+ divider.value=Math.round((e.clientX-b.left)*100/b.width);
+ divider.oninput();
+}
+divider.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ e.preventDefault();divider.setPointerCapture(e.pointerId);dragComparison(e);
+});
+divider.addEventListener('pointermove',e=>{if(divider.hasPointerCapture(e.pointerId))dragComparison(e)});
+divider.addEventListener('pointerup',e=>{if(divider.hasPointerCapture(e.pointerId)){dragComparison(e);divider.releasePointerCapture(e.pointerId)}});
+
+function paintProfile(node,item){
+ if(node.dataset.active===(item?.id||''))return;
+ node.dataset.active=item?.id||'';
+ node.style.background=item?.color||'transparent';
+ const sample=wallSamples[item?.id];
+ if(!sample)return;
+ const img=new Image();
+ img.onload=()=>{
+   if(node.dataset.active!==item.id)return;
+   const c=document.createElement('canvas');c.width=140;c.height=140;
+   const g=c.getContext('2d'),[x,y,z,X,Y,Z]=sample.rect;
+   for(let i=0;i<140;i++){
+     const f=i/140;
+     g.drawImage(img,(x+f*(X-x))*img.width/100,(y+f*(Y-y))*img.height/100,
+       Math.max(1,(X-x)*img.width/14000),((z-y)+f*(Z-Y-z+y))*img.height/100,i,0,1,140);
+   }
+   node.style.backgroundImage='url('+c.toDataURL('image/jpeg',.9)+')';node.style.backgroundSize='cover';
+ };
+ img.src='data/skirting/'+sample.file;
+}
