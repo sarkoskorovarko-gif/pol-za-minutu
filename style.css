@@ -408,3 +408,10 @@ body[data-step=lay] main{max-width:740px;margin:auto;padding-bottom:100px}
 
 #steps #whole{flex:1;line-height:1.15;padding:2px;white-space:normal;border-left:1px solid var(--line)}
 #steps #whole:before{display:none}
+.cutCheck{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fcfaf6;font-size:14px;line-height:1.45;text-align:left}
+.cutCheck summary{cursor:pointer;font-weight:650}
+.cutCheck div{margin-top:7px}
+.cutCheck .done{color:#32654b}
+.cutCheck .todo{color:#874221}
+.cutCheck button{background:#713d26;color:white;border:0;border-radius:10px;padding:10px 14px;min-height:44px;margin-top:8px;font:inherit;cursor:pointer}
+.cutCheck p{margin:8px 0 0}

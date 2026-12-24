@@ -1,5 +1,5 @@
-import {mount} from './plan-editor.js?v=100';
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=100';
+import {mount} from './plan-editor.js?v=101';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=101';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -1426,11 +1426,59 @@ function install(){
 $('#less').onclick=()=>{state.reserve=Math.max(0,reserveNow()-1);changed()};
 $('#more').onclick=()=>{state.reserve=Math.min(50,reserveNow()+1);changed()};
 $('#withParts').onchange=e=>{state.use.accessories=e.target.checked;changed()};
+function cutChecklist(stage){
+ if(VIEWER)return;
+ $$('.cutCheck').forEach(el=>el.remove());
+ if(!['plan','lay','all'].includes(stage))return;
+ const decor=catalog&&current(),boards=!!decor&&hasBoard(decor);
+ state.rooms.forEach((room,i)=>{
+  const parent=stage==='lay'?$$('#installRooms .roomSettings')[i]:$$('#rooms .room')[i];
+  if(!parent)return;
+  const n=roomNums(room),draw=room.mode==='draw',area=room.mode==='area',rect=!area&&!draw;
+  const ready=!!lastResult?.plans[i];
+  const box=document.createElement('details');box.className='cutCheck';
+  box.open=!ready;
+  const title=document.createElement('summary');title.textContent=ready?'✓ Раскрой досок готов':'Что нужно для раскроя досок';
+  box.append(title);
+  function line(ok,text){
+   const el=document.createElement('div');el.className=ok?'done':'todo';
+   el.textContent=(ok?'✓  ':'○  ')+text;box.append(el);
+  }
+  function action(label,fn){
+   const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.append(b);
+  }
+  line(boards,boards?'Доска '+decor.board_len_mm+' × '+decor.board_w_mm+' мм':'Выберите ламинат с размерами доски');
+  line(rect,'Прямоугольная комната в режиме «Размеры»');
+  line(rect&&n,rect&&n?'Длина '+n.length+' м, ширина '+n.width+' м':'Укажите длину и ширину в метрах');
+  if(ready){
+   action('Открыть чертёж',()=>{
+    setStep('lay');
+    const el=$$('#layoutBox .layout')[i];
+    el.querySelector('.view-sw [data-v=plan]').click();
+    el.scrollIntoView({block:'center'});
+   });
+  }else{
+   const hint=document.createElement('p');
+   hint.textContent=draw?'Для рисунка доступна оценка по площади. Если есть выступы или ниши, сохраните контур. Точного раскроя досок для такой формы пока нет.':area?'Одной площади недостаточно. Для прямоугольной комнаты введите обе стороны.':!n?'Каждая сторона должна быть больше 0 и меньше 100 м.':!lastResult?'Завершите замеры остальных комнат.':boards?'Для этих размеров схема не построена. Проверьте замеры и направление укладки.':'';
+   if(hint.textContent)box.append(hint);
+   if(!boards)action('Выбрать ламинат',()=>setStep('pick'));
+   else if(!rect||!n)action(draw?'Комната прямоугольная — к размерам':'К размерам',()=>{
+    setStep('plan');
+    if(!rect)$$('#rooms .room')[i].querySelector('[data-mode=rect]').click();
+    const el=$$('#rooms .room')[i];
+    el.scrollIntoView({block:'center'});
+    el.querySelector(room.length&&!room.width?'.wid':'.len').focus({preventScroll:true});
+   });
+  }
+  parent.append(box);
+ });
+}
 function syncFlow(){
  $$('#rooms .live-plan').forEach(h=>h.sync?.());
  const stage=document.body.dataset.step,i=stages.indexOf(stage),res=lastResult?.res,d=catalog&&current();
  if(stage==='lay')install();
  else if($('#installRooms').contains($('#layoutBox')))$('#layoutCard').append($('#layoutBox'));
+ cutChecklist(stage);
  $('#skMap').hidden=!res?.skPlan;
  if(res?.skPlan){
   $('#mapInfo').textContent=lastResult.skirting.name+' · '+res.skPlan.qty+' планок · стыков '+res.skPlan.joints;
@@ -1462,7 +1510,7 @@ if(VIEWER&&!params.has('d')){$('#steps').hidden=$('#whole').hidden=true;setStep(
 else setStep(VIEWER?'all':'pick');
 
 
-import {samples as wallSamples} from './sk-data.js?v=100';
+import {samples as wallSamples} from './sk-data.js?v=101';
 function renderWall(){
  const d=current(),item=state.use.skirting && skirtingNow(),sample=wallSamples[item?.id];
  const c=$('#wallTrim'),caption=$('#wallCaption');
