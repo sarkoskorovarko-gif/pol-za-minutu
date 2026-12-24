@@ -1,5 +1,5 @@
 // Проверка раскладки по ТЗ: node tools/test_layout.js
-const { bestLayout } = require('../layout.js');
+const { bestLayout, selectLayout } = require('../layout.js');
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('ОШИБКА', m); } };
 
@@ -50,7 +50,23 @@ for (const [L, W] of rooms) for (const [bl, bw] of boards)
       const ph = i => scheme === 'half' ? (i % 2) / 2 : (i % 3) / 3;
       const m = x => { const v = ((x % bl) + bl) % bl; return v < 0.5 ? bl : v; };
       const clean = t.rows.filter(r => !r.deviated);
-      ok(t.rows.length - clean.length <= Math.ceil(t.rows.length / 3), `${tag}: много отступлений`);
+      // Старая ссылка сохраняет исходный цикл. В новых заказах важнее расстояние между стыками.
+      const opts = { L, W, boardLen: bl, boardW: bw, dir, scheme };
+      const legacy = bestLayout({...opts, legacyRows:true, skipHint:true});
+      const limit = Math.ceil(t.rows.length / 3);
+      ok(legacy.deviations <= limit, `${tag}: изменился цикл старой ссылки`);
+      ok(t.minShiftFound == null || t.minShiftFound >= 300, `${tag}: стыки ближе 300 мм`);
+      const pick = (r) => bestLayout({...opts, dir:r.dir, scheme:r.scheme, skipHint:true});
+      const selected = selectLayout({dir,scheme}, {}, {}, pick);
+      ok(selected.deviations <= limit, `${tag}: автоподбор оставил слишком много отступлений`);
+      if (t.deviations > limit) {
+        ok(legacy.minShiftFound < 300, `${tag}: необоснованная смена рисунка`);
+        ok(selected.autoChoice && selected.requested?.scheme === scheme &&
+           selected.scheme !== scheme && selected.dir === dir, `${tag}: нет объяснимой замены`);
+        ok(selected.minShiftFound >= 300 && !selected.warnings.length, `${tag}: проблема с заменой`);
+        const manual = selectLayout({dir,scheme}, {}, {keepScheme:true}, pick);
+        ok(manual.scheme === scheme && manual.deviations === t.deviations, `${tag}: не возвращается ручной выбор`);
+      }
       for (const r of clean) {
         const want = Math.min(m(t.s0 - ph(r.i) * bl - r.u0), t.run);
         ok(Math.abs(r.pieces[0].len - want) <= 1, `${tag} ряд ${r.i}: первый кусок ${r.pieces[0].len}, по циклу ${want.toFixed(1)}`);
@@ -92,3 +108,4 @@ for (const [L, W] of rooms) for (const [bl, bw] of boards)
     console.log(`${tag}: ${t.boards} досок (нижняя граница ${t.lower}), рядов ${t.rows.length}, с предупреждением ${t.warnings.length}`);
   }
 console.log(bad ? `ошибок: ${bad}` : 'всё верно');
+if (bad) process.exitCode = 1;

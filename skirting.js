@@ -1,4 +1,4 @@
-import { samples, edges, tones } from './sk-data.js?v=101';
+import { samples, edges, tones } from './sk-data.js?v=102';
 
 const $ = s => document.querySelector(s);
 const layer = $('#skLayer'), day = $('#roomImg'), night = $('#roomNight');

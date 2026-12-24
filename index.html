@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Пол за минуту — EGGER</title>
-  <meta name="theme-color" content="#5c361d">
+  <meta name="theme-color" content="#116454">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=101">
+  <link rel="stylesheet" href="style.css?v=102">
 </head>
 <body>
   <header class="top">
     <!-- Долгое нажатие на логотип — меню промоутера -->
-    <b id="logo" class="logo">EGGER</b> · Пол за минуту
+    <b id="logo" class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#116454"/><path d="M5 13 16 7l4 2-11 6zm6 3L22 10l5 3-11 6zm-6 0 11 6 11-6v3l-11 6-11-6z" fill="#fff"/></svg><span>Пол за минуту<small>EGGER</small></span></b>
   </header>
 
   <!-- Для покупателя (режим просмотра по ссылке) -->
@@ -21,14 +21,14 @@
 
   <!-- Гостиная с выбранным полом (готовые картинки по каждому декору, data/living/<id>.jpg) -->
   <nav id="steps" aria-label="Разделы приложения">
- <button data-step="pick">Подбор</button><button data-step="plan">Комната</button><button data-step="lay">Укладка</button><button data-step="cost">Смета</button><button id="whole" data-step="all">Старая версия</button>
+ <button data-step="pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Подбор</button><button data-step="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4h16v16h-5m-6 0H4m8-16v7h8m-8 0H9"/></svg>Комната</button><button data-step="lay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M3 15h18M9 4v5m6 0v6m-7 0v5"/></svg>Укладка</button><button data-step="cost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6"/></svg>Смета</button><button id="whole" data-step="all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>Старая версия</button>
 </nav>
 <div class="layout-cols">
   <div class="col-left">
   <div class="seg rooms-sw promo-only" id="viewPlace">
     <button class="on" aria-pressed="true">В комнате</button><button aria-pressed="false">У стены</button>
   </div>
-  <div id="wallView" hidden>
+  <div class="visuals"><div id="wallView" hidden>
     <div id="wallFloor"></div><canvas id="wallTrim" width="1200"></canvas>
     <small id="wallCaption"></small>
   </div>
@@ -40,7 +40,7 @@
     </button>
     <button id="skZoom" hidden>Плинтус крупно</button>
     <button id="favBtn" class="fav-btn" aria-label="В избранное">♡</button></div>
-  <div id="materialTabs" class="seg rooms-sw" hidden>
+  </div><div class="materials"><div id="materialTabs" class="seg rooms-sw" hidden>
     <button id="floorTab" aria-pressed="true" class="on">Ламинат</button>
     <button id="skTab" aria-pressed="false">Плинтус</button>
   </div>
@@ -59,7 +59,7 @@
     <div id="skCaption"></div>
     <small>Цвет и рисунок на фото приблизительные.</small>
   </dialog>
-  <label class="daynight" id="dayNight" hidden><span>☀️ День</span><input type="range" id="dusk" min="0" max="100" value="0" aria-label="От дня к вечеру"><span>🌙 Вечер</span></label>
+  <label class="daynight" id="dayNight" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>День</span><input type="range" id="dusk" min="0" max="100" value="0" aria-label="От дня к вечеру"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>Вечер</span></label>
   <div class="seg rooms-sw" id="laySw" hidden><button data-l="">Доски от окна</button><button data-l="x/">Вдоль окна</button></div>
   <div id="altPick" class="decor-box promo-only" hidden><label>Плинтус для расчёта<select id="initialSk" class="big"></select></label><small>Примерка на фото доступна в гостиной.</small></div>
   <button class="btn main" id="choiceShare" hidden>Поделиться выбором</button>
@@ -72,7 +72,7 @@
       <div class="decor-name"><b id="decorName">—</b><span id="decorInfo" class="muted small"></span></div>
       <button id="darker" class="nb" aria-label="Темнее"></button>
     </div>
-    <input id="q" class="inp search" type="search" autocomplete="off" placeholder="Название или номер, напр. 273" aria-label="Поиск декора">
+    <input id="q" class="inp search" type="search" autocomplete="off" placeholder="Название или номер" aria-label="Поиск декора">
     <div id="ribbon" class="ribbon"></div>
     <div class="sliders">
       <label>Светлее<input type="range" id="slL" min="0" max="0" step="1">Темнее</label>
@@ -93,7 +93,7 @@
     <div class="favs-head"><b>Избранное <span id="favCount"></span></b><button id="favShare" class="btn ghost small">Отправить список</button></div>
     <button id="cmpOpen" class="btn ghost small" hidden>Сравнить</button>
     <div id="favList" class="fav-list"></div>
-  </section>
+  </section></div>
 
   </div>
   <main>
@@ -134,12 +134,14 @@
         <summary>Раскрой плинтуса</summary>
         <ul id="fitFields"></ul><small id="fitSpare"></small>
       </details>
-      <ul id="lines" class="lines"></ul>
+      <p class="roomBalance" id="jointInfo" hidden></p><ul id="lines" class="lines"></ul>
       <p class="muted small">Цены Материка на <span id="updated"></span>. Проверьте цену на кассе.</p>
       <div class="actions promo-only">
         <button id="share" class="btn main">Отправить</button>
         <div class="row2"><button id="qr" class="btn ghost">QR-код</button><button id="copy" class="btn ghost">Скопировать текст</button></div>
       </div>
+      <button type="button" class="btn ghost" id="masterPdf" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Скачать PDF для мастера</button>
+      <p class="small" id="pdfError" hidden>Не удалось создать файл. Попробуйте ещё раз.</p>
       <div id="contact" class="contact" hidden></div>
     </section>
   </main>
@@ -290,18 +292,18 @@
         </label>
       </div>
       <div class="lbl">Как класть доски</div>
-      <div class="seg dirs"><button data-v="long">Вдоль</button><button data-v="cross">Поперёк</button><button data-v="diag">Диагональ</button></div>
+      <div class="seg dirs"><button data-v="auto" class="promo-only">Авто</button><button data-v="long">Вдоль</button><button data-v="cross">Поперёк</button><button data-v="diag">Диагональ</button></div>
       <div class="lbl">Смещение рядов</div>
-      <div class="seg schemes"><button data-v="deck">Хаотично</button><button data-v="half">1/2</button><button data-v="third">1/3</button></div>
+      <div class="seg schemes"><button data-v="auto" class="promo-only">Авто</button><button data-v="deck">Хаотично</button><button data-v="half">1/2</button><button data-v="third">1/3</button></div>
       <div class="room-area muted"></div>
     </div>
   </template>
 
-  <script src="lib/qrcode.js?v=101"></script>
-  <script src="room-plan.js?v=101"></script>
-  <script src="calc.js?v=101"></script>
-  <script src="layout.js?v=101"></script>
-  <script src="layout-view.js?v=101"></script>
-  <script type="module" src="app.js?v=101"></script>
+  <script src="lib/qrcode.js?v=102"></script>
+  <script src="room-plan.js?v=102"></script>
+  <script src="calc.js?v=102"></script>
+  <script src="layout.js?v=102"></script>
+  <script src="layout-view.js?v=102"></script>
+  <script type="module" src="app.js?v=102"></script>
 </body>
 </html>

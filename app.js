@@ -1,5 +1,5 @@
-import {mount} from './plan-editor.js?v=101';
-import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=101';
+import {mount} from './plan-editor.js?v=102';
+import { updateSkirting, changeLight, livingPhoto } from './skirting.js?v=102';
 // Главный файл интерфейса. Формулы расчёта — в calc.js. Комната одна — гостиная, готовые картинки по декорам.
 
 const $ = s => document.querySelector(s);
@@ -43,7 +43,7 @@ const saveLog = () => store.set('log', LOG);
 // ================= Состояние экрана =================
 let catalog = null;
 const state = {
-  rooms: [{ length: '', width: '', doors: 1, dir: 'long', scheme: 'deck' }],
+  rooms: [{ length: '', width: '', doors: 1, dir: 'auto', scheme: 'auto' }],
   use: { underlay: true, skirting: true, accessories: true },
   decorId: null,
   ul: null, sk: null,  // выбранные подложка и плинтус (по умолчанию — из меню промоутера)
@@ -103,7 +103,11 @@ function pickDecor(id) {
   $('#decorInfo').textContent = `${d.id} · ${rub(decorPrice(d))} руб/м² · класс ${d.class ?? '—'}`
     + (d.in_stock ? '' : ' · нет в наличии') + (d.texture ? '' : ' · фото декора пока нет');
   $$('#ribbon .tile').forEach(t => t.classList.toggle('on', t.dataset.id === id));
-  $('#ribbon .tile.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  const strip=$('#ribbon'), active=strip.querySelector('.tile.on');
+  if(active&&strip.clientWidth){
+    const dx=active.getBoundingClientRect().left-strip.getBoundingClientRect().left+(active.offsetWidth-strip.clientWidth)/2;
+    strip.scrollBy({left:dx,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
   renderNeighbours();
   syncSliders();
   renderFav();
@@ -201,6 +205,7 @@ function bindPlan(el,r) {
   find('.len').closest('.row').hidden=find('.doors').closest('.row').hidden=mode!=='rect';
   find('.schemes').hidden=find('.schemes').previousElementSibling.hidden=mode==='area';
   find('.dirs [data-v=cross]').hidden=mode==='area';
+  find('.dirs [data-v=auto]').hidden=mode==='area'||VIEWER;
   if(mode!=='rect') {
     find('.dirs [data-v=long]').textContent=mode==='draw'?'По ширине':'Прямо';
     if(mode==='draw')find('.dirs [data-v=cross]').textContent='По высоте';
@@ -298,7 +303,7 @@ function bindPlan(el,r) {
     texture:texFor,price:d=>rub(decorPrice(d)),pick:pickDecor,trim:chooseSkirting,
     changed:()=>{paint();changed()},
     direction:()=>el.querySelectorAll('.dirs button').forEach(b=>b.classList.toggle('on',b.dataset.v===r.dir)),
-    plan:()=>roomCuts(r)
+    axis:()=>lastResult?.plans[state.rooms.indexOf(r)]?.dir||r.dir,scheme:()=>lastResult?.plans[state.rooms.indexOf(r)]?.scheme||r.scheme,plan:()=>roomCuts(r)
   });
   if(VIEWER) return;
   svg.onclick=e=>{
@@ -354,8 +359,8 @@ function renderRooms() {
     el.querySelector('.plus').onclick = () => { r.doors = Math.min(9, r.doors + 1); renderRooms(); };
     for (const [cls, key] of [['.dirs', 'dir'], ['.schemes', 'scheme']])
       el.querySelectorAll(cls + ' button').forEach(b => {
-        b.classList.toggle('on', b.dataset.v === r[key]);
-        b.onclick = () => { r[key] = b.dataset.v; renderRooms(); };
+        b.classList.toggle('on', b.dataset.v === (key==='dir'&&r.mode==='area'&&r.dir==='auto'?'long':r[key]));
+        b.onclick = () => { r.keepScheme=false; r[key] = b.dataset.v; renderRooms(); };
       });
     el.querySelector('.del').onclick = () => {
       state.rooms.splice(i, 1);
@@ -370,7 +375,7 @@ function renderRooms() {
 function roomNums(r) {
   if (r.mode && r.mode!=='rect') {
     const n=RoomPlan.numbers(r);
-    return n && {...n,mode:r.mode,diagonal:r.dir==='diag',dir:r.dir,scheme:r.scheme};
+    return n && {...n,points:r.points,openings:r.openings,mode:r.mode,diagonal:r.dir==='diag',dir:r.dir,scheme:r.scheme};
   }
   const l = parseNum(r.length), w = parseNum(r.width);
   if (!(l > 0 && l < 100 && w > 0 && w < 100)) return null;
@@ -378,7 +383,7 @@ function roomNums(r) {
 }
 
 $('#addRoom').onclick = () => {
-  state.rooms.push({ length: '', width: '', doors: 1, dir: 'long', scheme: 'deck' });
+  state.rooms.push({ length: '', width: '', doors: 1, dir: 'auto', scheme: 'auto' });
   renderRooms();
   $$('.len')[state.rooms.length - 1].focus();
 };
@@ -740,6 +745,7 @@ function update() {
   const rooms = state.rooms.map(roomNums);
   const d = catalog && current();
   lastResult = null;
+  $('#masterPdf').hidden=true;$('#pdfError').hidden=true;$('#jointInfo').hidden=true;
   if (!d || rooms.some(r => !r)) {
     $('#fitBox').hidden = $('#fitNote').hidden = true;
     $('#totalLabel').textContent='';
@@ -758,23 +764,28 @@ function update() {
   const waste = { straight: S.waste.straight / 100, diagonal: S.waste.diagonal / 100 };
 
   // Точная раскладка (прямая укладка): число досок по рядам; диагональ — по запасу в %
-  const plans = rooms.map(r => planFor(r, d));
+  const order=apartmentCuts(chooseOrder(rooms,d), VIEWER?params.get('joint')==='1':state.joint!==false);
+  const plans=order.plans;
   if (hasBoard(d)) {
     const bm2 = d.board_len_mm * d.board_w_mm / 1e6;
     decor.board_m2 = bm2;
-    decor.boards_floor = rooms.reduce((n, r, i) => n + (plans[i] ? plans[i].boards : Math.ceil((r.area ?? r.length * r.width) * (1 + (r.diagonal ? waste.diagonal : waste.straight)) / bm2 - 1e-9)), 0);
-    decor.boards_reserve = reserveNow();
+    decor.boards_floor = rooms.reduce((n, r, i) => n + (plans[i] ? plans[i].fresh : Math.ceil((r.area ?? r.length * r.width) * (1 + (r.diagonal ? waste.diagonal : waste.straight)) / bm2 - 1e-9)), 0);
+    decor.boards_reserve = reserveNow(plans);
     decor.sell_by = S.sellBy;
   }
   const res = calculate(rooms, decor, underlay, skirting, waste);
   renderSkCuts(res);
   $('#fitNote').textContent = fittingNote(res);
   $('#fitNote').hidden = !fittingNote(res);
-  lastResult = { res, decor, underlay, skirting, plans, rooms };
+  lastResult = { res, decor, underlay, skirting, plans, rooms, order };
   renderLayouts(plans, rooms, decor, res.lines[0]);
+  $('#masterPdf').hidden=!decor.boards_floor;
+  const many=plans.filter(Boolean).length>1;
+  $('#jointInfo').hidden=!many;
+  $('#jointInfo').textContent=order.transfers.length?'Использовано остатков между комнатами — '+order.transfers.length+'. Расход до запаса меньше на '+order.transfers.length+' дос.':order.enabled?'Подходящих остатков для других комнат нет.':'Комнаты рассчитаны по отдельности.';
   $('#total').textContent = rub(res.total);
   $('#totalLabel').textContent=res.missingRun?'Без плинтуса':res.partial?'Неполная сумма':'';
-  $('#calcInfo').textContent = (rooms.some(r=>r.mode) ? 'Ламинат по площади с запасом · ' : '') + `Расчёт № ${state.number} · площадь ${rub(res.area)} м²` + (decor.price_date ? ' · ' + estimateNote(decor) : '');
+  $('#calcInfo').textContent = (plans.some(p=>!p) ? 'Ламинат по площади с запасом · ' : '') + `Расчёт № ${state.number} · площадь ${rub(res.area)} м²` + (decor.price_date ? ' · ' + estimateNote(decor) : '');
 
   // Строки. Снятые галочкой — серым, чтобы можно было вернуть
   const lines = res.lines.slice();
@@ -815,18 +826,27 @@ function update() {
 const pl = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 
 const hasBoard = d => d.board_len_mm > 0 && d.board_w_mm > 0;
-const anyDiag = () => state.rooms.some(r => r.dir === 'diag');
+const anyDiag = plans => state.rooms.some((r,i) => (plans?.[i]?.dir||r.dir)==='diag');
 // Запас досок: в этом расчёте, иначе из настроек (+3, если есть диагональ)
-const reserveNow = () => state.reserve ?? (anyDiag() ? S.reserve.diag : S.reserve.straight);
+const reserveNow = (plans=lastResult?.plans) => state.reserve ?? (anyDiag(plans) ? S.reserve.diag : S.reserve.straight);
 
 // План раскладки комнаты; перебор вариантов дорогой — запоминаем по входным данным
 const planCache = new Map();
-function planFor(r, d) {
-  if (r.mode || !hasBoard(d)) return null;
-  const key = [r.length, r.width, r.dir, r.scheme, d.board_len_mm, d.board_w_mm].join('|');
+function planFor(r, d, skipHint=VIEWER) {
+  if (!hasBoard(d)) return null;
+  if(r.mode==='draw' && (!VIEWER || params.get('shape')==='1')){
+    const key=JSON.stringify([r.points,r.openings,r.dir,r.scheme,d.board_len_mm,d.board_w_mm]);
+    if(!planCache.has(key)){
+      if(planCache.size>100)planCache.clear();
+      planCache.set(key,contourPlan(r,d));
+    }
+    return planCache.get(key);
+  }
+  if(r.mode)return null;
+  const key = [skipHint,r.length, r.width, r.dir, r.scheme, d.board_len_mm, d.board_w_mm].join('|');
   if (!planCache.has(key)) {
     if (planCache.size > 200) planCache.clear();
-    planCache.set(key, bestLayout({ L: Math.round(r.length * 1000), W: Math.round(r.width * 1000),
+    planCache.set(key, bestLayout({ skipHint, legacyRows:VIEWER && !params.has('rows'), L: Math.round(r.length * 1000), W: Math.round(r.width * 1000),
       boardLen: d.board_len_mm, boardW: d.board_w_mm,
       dir: r.dir, scheme: r.scheme }));
   }
@@ -865,13 +885,34 @@ function renderLayouts(plans, rooms, decor, laminate) {
   const floor = decor.boards_floor, res = decor.boards_reserve;
   const need = document.createElement('div');
   need.className = 'need';
-  need.innerHTML = `<div class="need-total">Нужно купить ${purchaseText(laminate)}</div>
-    <p>${pl(floor, 'доска уйдёт', 'доски уйдут', 'досок уйдёт')} на пол, ещё ${res} — запас на случай скола или ошибки при резке.</p>
+  need.innerHTML = `<div class="need-total">К покупке · ${purchaseText(laminate)}</div>
+    <p>${pl(floor, 'доска уйдёт', 'доски уйдут', 'досок уйдёт')} на пол, ещё ${res} — в запас.</p>
     ${laminate.spare ? `<p>Сверх запаса останется ${pl(laminate.spare, 'доска', 'доски', 'досок')}.</p>` : ''}
     ${VIEWER ? '' : `<div class="res-row"><span class="muted small">Запас, досок</span><span class="stepper"><button class="minus">−</button><b>${res}</b><button class="plus">+</button></span></div>`}`;
   if (!VIEWER) {
     need.querySelector('.minus').onclick = () => { state.reserve = Math.max(0, res - 1); changed(); };
     need.querySelector('.plus').onclick = () => { state.reserve = Math.min(50, res + 1); changed(); };
+  }
+  if(plans.filter(Boolean).length>1){
+    const order=lastResult.order;
+    const panel=document.createElement('div');panel.className='orderCuts';
+    if(!VIEWER){
+      const label=document.createElement('label'),cb=document.createElement('input');
+      cb.type='checkbox';cb.id='jointCuts';cb.checked=order.enabled;
+      cb.onchange=()=>{state.joint=cb.checked;changed()};
+      label.append(cb,'Использовать остатки между комнатами');panel.append(label);
+    }
+    const note=document.createElement('div');
+    if(order.transfers.length){
+      const details=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent='Какие остатки отложить · '+order.transfers.length;
+      details.append(summary);
+      for(const t of order.transfers){
+        const line=document.createElement('p');line.textContent=transferText(t);details.append(line);
+      }
+      panel.append(details);
+    }else if(order.enabled)note.textContent='Подходящих остатков для других комнат нет.';
+    panel.append(note);need.append(panel);
   }
   box.appendChild(need);
 
@@ -879,7 +920,7 @@ function renderLayouts(plans, rooms, decor, laminate) {
     const r = rooms[i], el = document.createElement('div');
     el.className = 'layout';
     const title = rooms.length > 1 ? `Комната ${i + 1}` : 'Раскладка';
-    if (r.mode) {
+    if (r.mode && !p) {
       const rate=r.diagonal?S.waste.diagonal:S.waste.straight;
       el.innerHTML = '<div class="layout-head"><b>Комната '+(i+1)+'</b></div><p class="muted small">По площади '+rub(r.area)+' м² + '+rate+'% на подрезку. Без схемы раскроя.</p>';
       if(r.mode==='draw') el.append(planPreview(state.rooms[i]));
@@ -891,22 +932,50 @@ function renderLayouts(plans, rooms, decor, laminate) {
       box.appendChild(el);
       return;
     }
-    const how = `${pl(p.boards, 'доска', 'доски', 'досок')} · ${DIR_NAMES[p.dir]}, ${SCHEME_NAMES[p.scheme]}`;
+    const how = `${pl(p.boards, 'доска', 'доски', 'досок')} · ${p.contour&&p.dir!=='diag'?(p.dir==='cross'?'по высоте':'по ширине'):DIR_NAMES[p.dir]}, ${SCHEME_NAMES[p.scheme]}`;
     const hint = !VIEWER && p.hint
       ? `<div class="hint">Если класть ${DIR_NAMES[p.hint.dir]}, ${SCHEME_NAMES[p.hint.scheme]}, хватит ${pl(p.hint.boards, 'доски', 'досок', 'досок')}. <button class="link apply">Так и сделать</button></div>` : '';
     el.innerHTML = `<div class="layout-head"><b>${title}</b><span class="muted small">${how}</span></div>${hint}
-      <div class="seg view-sw"><button data-v="look">Как будет выглядеть</button><button data-v="plan">Чертёж</button></div>
+      <div class="seg view-sw"><button data-v="look">Вид сверху</button><button data-v="plan">Чертёж</button></div>
       <div class="lay-pic"></div><p class="muted small lay-legend"></p>
       <details class="cuts"><summary>Резы для мастера</summary><ol>${cutList(p).map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>`;
-    if (hint) el.querySelector('.apply').onclick = () => { state.rooms[i].dir = p.hint.dir; state.rooms[i].scheme = p.hint.scheme; renderRooms(); };
+    if(p.shared){
+      const info=document.createElement('p');info.className='roomBalance';
+      info.textContent='Новых досок — '+p.fresh+' · остатков из других комнат — '+(p.boards-p.fresh);
+      el.querySelector('.view-sw').before(info);
+    }
+    if(p.autoChoice)explainChoice(el,p,i);
+    if(p.deviations||p.warnings.length){
+      const alert=document.createElement('p');alert.className='hint cutAlert';
+      const text=[];
+      if(p.deviations){
+        text.push('Смещение скорректировано на '+p.deviations+' из '+p.rows.length+(p.rows.some(row=>row.part)?' участков.':' рядов.'));
+      }
+      if(p.warnings.length)text.push('Проверьте короткие детали и стыки в рядах '+[...new Set(p.warnings.map(i=>(p.rows[i].band??i)+1))].join(', ')+'.');
+      alert.textContent=text.join(' ');
+      el.querySelector('.view-sw').before(alert);
+    }
+    if(p.contour){
+      const note=document.createElement('p');note.className='muted small';
+      note.textContent='По контуру · '+rub(r.area)+' м² · '+(p.rows.at(-1).band+1)+' рядов. Зазор 10 мм, пропил 3 мм. В списке указаны заготовки до подгонки по стенам. Выступы и углы перенесите по месту.'+(p.warnings.length?' Проверьте отмеченные участки в списке резов.':'');
+      el.querySelector('.cuts').before(note);
+      el.querySelector('.cuts').classList.add('contourCuts');
+      el.querySelector('.cuts summary').textContent='Раскрой по рядам · '+p.boards+' досок';
+    }
+    if (hint) el.querySelector('.apply').onclick = () => { state.rooms[i].keepScheme=false;state.rooms[i].dir = p.hint.dir; state.rooms[i].scheme = p.hint.scheme; renderRooms(); };
     const pic = el.querySelector('.lay-pic'), legend = el.querySelector('.lay-legend');
     el._draw = () => {
       el.querySelectorAll('.view-sw button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
-      legend.textContent = LAY_LEGEND[state.view];
+      legend.textContent = p.contour ?
+        (state.view==='plan'?'Целые доски — коричневые, подрезанные — жёлтые, остатки — оранжевые. ':'Штриховка показывает повторно использованные обрезки. ')+
+        'На схеме длины округлены до см. В списке ниже — размеры в мм и номер исходной доски.'+
+        (p.dir==='diag'?' Ряды по диагонали, размеры заготовок до угловой подрезки.':p.dir==='cross'?' Ряды слева направо, участки сверху вниз.':' Ряды сверху вниз, участки слева направо.'):
+        LAY_LEGEND[state.view];
       texFor(decor).then(tex => {
         if(!el.isConnected)return;
+        if(p.contour)p.trim=lastResult?.skirting?.color;
         const look = drawLayout(p, 'look', tex), plan = drawLayout(p, 'plan', null);
-        if(lastResult?.skirting) trimOnRect(look,r,lastResult.skirting);
+        if(!p.contour && lastResult?.skirting) trimOnRect(look,r,lastResult.skirting);
         layoutCanvases[i] = { look, plan };
         pic.innerHTML = '';
         pic.appendChild(state.view === 'look' ? look : plan);
@@ -967,12 +1036,15 @@ function lineDetail(l, decor, underlay, skirting) {
 function shareUrl() {
   const p = new URLSearchParams();
   p.set('d', state.decorId);
+  if(lastResult?.order.enabled&&lastResult.plans.filter(Boolean).length>1)p.set('joint','1');
   p.set('pm', decorPrice(current()));
+  if(!VIEWER||params.has('rows'))p.set('rows','2');
   p.set('room', RDIR);
   p.set('along', lay() ? '1' : '0');
   p.set('light', $('#dusk').value);
   if (!legacyEstimate) p.set('cut','1');
-  p.set('r', state.rooms.map(RoomPlan.encode).join(';'));
+  if(state.rooms.some(r=>r.mode==='draw')&&(!VIEWER||params.get('shape')==='1'))p.set('shape','1');
+  p.set('r', state.rooms.map((r,i)=>RoomPlan.encode({...r,dir:lastResult?.plans[i]?.dir||(r.dir==='auto'?'long':r.dir),scheme:lastResult?.plans[i]?.scheme||(r.scheme==='auto'?'deck':r.scheme)})).join(';'));
   p.set('u', [!!lastResult?.underlay, !!lastResult?.skirting, state.use.accessories].map(Number).join(''));
   if (lastResult?.underlay) p.set('ul', lastResult.underlay.id);
   if (lastResult?.skirting) p.set('sk', lastResult.skirting.id);
@@ -993,8 +1065,12 @@ function shareText() {
     `Площадь: ${rub(res.area)} м²`, ''];
   state.rooms.forEach((room,i)=>{
     const r=roomNums(room);
-    if(r?.mode) out.push('Комната '+(i+1)+' · '+rub(r.area)+' м² + '+(r.diagonal?S.waste.diagonal:S.waste.straight)+'% на подрезку'+(r.run?' · под плинтус '+rub(r.run)+' м':''));
+    const actual=lastResult.plans[i];
+    if(actual)out.push('Укладка в комнате '+(i+1)+' — '+actualDirection(actual)+', '+SCHEME_NAMES[actual.scheme]+(actual.requested?' (автозамена)':''));
+    if(actual)out.push('Комната '+(i+1)+' · '+rub(r.area??r.length*r.width)+' м² · новых досок '+actual.fresh+' · остатков из других комнат '+(actual.boards-actual.fresh));
+    else if(r?.mode) out.push('Комната '+(i+1)+' · '+rub(r.area)+' м² + '+(r.diagonal?S.waste.diagonal:S.waste.straight)+'% на подрезку'+(r.run?' · под плинтус '+rub(r.run)+' м':''));
   });
+  if(lastResult.order.transfers.length)out.push($('#jointInfo').textContent);
   if (res.boards) out.push(`Нужно купить ${purchaseText(res.lines[0])}: ${pl(decor.boards_floor, 'доска уйдёт', 'доски уйдут', 'досок уйдёт')} на пол, ещё ${decor.boards_reserve} — запас на случай скола или ошибки при резке.`, '');
   for (const l of res.lines) out.push(`${NAMES[l.key]}: ${lineDetail(l, decor, underlay, skirting)} — ${l.sum == null ? 'цена не учтена' : rub(l.sum) + ' руб.'}`);
   if (fittingNote(res)) out.push(fittingNote(res));
@@ -1360,7 +1436,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 addEventListener('pageshow', e => {
   if (VIEWER) return;
 
-  state.rooms = [{ length: '', width: '', doors: 1, dir: 'long', scheme: 'deck' }]; state.reserve = null;
+  state.rooms = [{ length: '', width: '', doors: 1, dir: 'auto', scheme: 'auto' }]; state.reserve = null;
   if (catalog) renderRooms();
 });
 
@@ -1381,7 +1457,7 @@ function roomCuts(r){
 const stages=['pick','plan','lay','cost'];
 function planPreview(r){
  const h=document.createElement('div');h.className='mapPreview live-plan';
- mount(h,r,{current,viewer:true,preview:true,skirting:()=>lastResult?.skirting,texture:texFor,plan:()=>roomCuts(r)});
+ mount(h,r,{current,viewer:true,preview:true,skirting:()=>lastResult?.skirting,texture:texFor,axis:()=>lastResult?.plans[state.rooms.indexOf(r)]?.dir||r.dir,scheme:()=>lastResult?.plans[state.rooms.indexOf(r)]?.scheme||r.scheme,plan:()=>roomCuts(r)});
  return h;
 }
 function trimOnRect(canvas,r,item){
@@ -1437,7 +1513,7 @@ function cutChecklist(stage){
   const n=roomNums(room),draw=room.mode==='draw',area=room.mode==='area',rect=!area&&!draw;
   const ready=!!lastResult?.plans[i];
   const box=document.createElement('details');box.className='cutCheck';
-  box.open=!ready;
+  box.open=!ready&&(area||draw||!!room.width||!!room.length);
   const title=document.createElement('summary');title.textContent=ready?'✓ Раскрой досок готов':'Что нужно для раскроя досок';
   box.append(title);
   function line(ok,text){
@@ -1448,8 +1524,13 @@ function cutChecklist(stage){
    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.append(b);
   }
   line(boards,boards?'Доска '+decor.board_len_mm+' × '+decor.board_w_mm+' мм':'Выберите ламинат с размерами доски');
-  line(rect,'Прямоугольная комната в режиме «Размеры»');
+  if(draw){
+    line(!!n,n?'Контур замкнут · '+rub(n.area)+' м²':'Замкните контур без пересечений');
+    if(n)line(ready,ready?'По контуру · '+lastResult.plans[i].boards+' досок без запаса':'Проверка раскроя по стенам');
+  }else{
+    line(rect,'Выбран ввод по длине и ширине');
   line(rect&&n,rect&&n?'Длина '+n.length+' м, ширина '+n.width+' м':'Укажите длину и ширину в метрах');
+  }
   if(ready){
    action('Открыть чертёж',()=>{
     setStep('lay');
@@ -1459,10 +1540,11 @@ function cutChecklist(stage){
    });
   }else{
    const hint=document.createElement('p');
-   hint.textContent=draw?'Для рисунка доступна оценка по площади. Если есть выступы или ниши, сохраните контур. Точного раскроя досок для такой формы пока нет.':area?'Одной площади недостаточно. Для прямоугольной комнаты введите обе стороны.':!n?'Каждая сторона должна быть больше 0 и меньше 100 м.':!lastResult?'Завершите замеры остальных комнат.':boards?'Для этих размеров схема не построена. Проверьте замеры и направление укладки.':'';
+   hint.textContent=draw?(!n?'Проверьте стены и дверные проёмы.':!lastResult?'Завершите замеры остальных комнат.':'Проверьте узкие проходы и зазоры. Сейчас доски рассчитаны по площади.'):area?'Одной площади недостаточно. Для прямоугольной комнаты введите обе стороны.':!n?'Каждая сторона должна быть больше 0 и меньше 100 м.':!lastResult?'Завершите замеры остальных комнат.':boards?'Для этих размеров схема не построена. Проверьте замеры и направление укладки.':'';
    if(hint.textContent)box.append(hint);
    if(!boards)action('Выбрать ламинат',()=>setStep('pick'));
-   else if(!rect||!n)action(draw?'Комната прямоугольная — к размерам':'К размерам',()=>{
+   else if(draw)action('К рисунку',()=>{setStep('plan');$$('#rooms .room')[i].querySelector('.sketch').scrollIntoView({block:'center'})});
+   else if(!rect||(!n&&stage!=='plan'))action('К размерам',()=>{
     setStep('plan');
     if(!rect)$$('#rooms .room')[i].querySelector('[data-mode=rect]').click();
     const el=$$('#rooms .room')[i];
@@ -1475,6 +1557,14 @@ function cutChecklist(stage){
 }
 function syncFlow(){
  $$('#rooms .live-plan').forEach(h=>h.sync?.());
+ $$('#rooms .room').forEach((el,i)=>{
+   const p=lastResult?.plans[i];
+   const selected=p?.requested?'auto':state.rooms[i]?.scheme;
+   el.querySelectorAll('.schemes button').forEach(b=>{
+     b.classList.toggle('on',b.dataset.v===selected);
+     b.setAttribute('aria-pressed',String(b.dataset.v===selected));
+   });
+ });
  const stage=document.body.dataset.step,i=stages.indexOf(stage),res=lastResult?.res,d=catalog&&current();
  if(stage==='lay')install();
  else if($('#installRooms').contains($('#layoutBox')))$('#layoutCard').append($('#layoutBox'));
@@ -1495,6 +1585,13 @@ function syncFlow(){
 function setStep(step){
  document.body.dataset.step=step;
  if(step==='pick'&&!VIEWER){
+   $('body>header.top').append($('#viewPlace'));
+   $('.visuals').append($('#dayNight'));
+ }else{
+   $('.col-left').prepend($('#viewPlace'));
+   $('#altPick').before($('#dayNight'));
+ }
+ if(step==='pick'&&!VIEWER){
    $('#floorPanel').prepend($('#ribbon'));$('#floorPanel').after($('#laySw'));$('#laySw').after($('.col-left .note'));
  }else{
    $('#q').after($('#ribbon'));$('#dayNight').after($('#laySw'));$('#floorPanel').before($('.col-left .note'));
@@ -1510,7 +1607,7 @@ if(VIEWER&&!params.has('d')){$('#steps').hidden=$('#whole').hidden=true;setStep(
 else setStep(VIEWER?'all':'pick');
 
 
-import {samples as wallSamples} from './sk-data.js?v=101';
+import {samples as wallSamples} from './sk-data.js?v=102';
 function renderWall(){
  const d=current(),item=state.use.skirting && skirtingNow(),sample=wallSamples[item?.id];
  const c=$('#wallTrim'),caption=$('#wallCaption');
@@ -1564,3 +1661,233 @@ for(const [name,color] of [['Белая','#ffffff'],['Бежевая','#ebe6db']
  };
  palette.append(b);
 }
+
+function chooseLayout(r,d,room){
+  if(VIEWER||r.mode==='area'||!hasBoard(d))return null;
+  return selectLayout(r,d,room,planFor);
+}
+function chooseOrder(rooms,d){
+  const plans=rooms.map((r,i)=>VIEWER?planFor(r,d):chooseLayout(r,d,state.rooms[i]));
+  // Запас берётся один раз на заказ. Сравниваем с вариантом без диагонали.
+  const diag=plans.filter(p=>p?.dir==='diag');
+  if(state.reserve==null&&diag.length&&!rooms.some(r=>r.dir==='diag')&&diag.every(p=>p.straightAlternative)){
+    const extra=diag.reduce((n,p)=>n+p.straightAlternative.boards-p.boards,0);
+    if(extra+S.reserve.straight<=S.reserve.diag)
+      return plans.map(p=>p?.straightAlternative||p);
+  }
+  return plans;
+}
+const actualDirection=p=>p.contour&&p.dir!=='diag'?(p.dir==='cross'?'по высоте':'по ширине'):DIR_NAMES[p.dir];
+function explainChoice(el,p,i){
+  const prior=p.requested;
+  const label={deck:'хаотичная укладка',half:'смещение ½',third:'смещение ⅓'};
+  const note=document.createElement('div');
+  note.className=prior?'hint autoChoice':'muted small autoChoice';
+  if(prior){
+    const reason=prior.warnings.length?'есть короткие детали или близкие стыки':
+      'пришлось бы изменить '+prior.deviations+' из '+prior.rows.length+(prior.rows.some(row=>row.part)?' участков':' рядов');
+    note.textContent='Для варианта «'+label[prior.scheme]+'» '+reason+'. Выбрано автоматически — '+label[p.scheme]+'. Расход без запаса — '+p.boards+' вместо '+prior.boards+' досок. ';
+    if(prior.boards===p.boards)note.textContent=note.textContent.split('Расход без запаса')[0]+'Количество досок не изменилось. ';
+    const keep=document.createElement('button');
+    keep.className='link';keep.textContent='Вернуть мой вариант';
+    keep.onclick=()=>{state.rooms[i].keepScheme=true;renderRooms()};
+    note.append(keep);
+  }else{
+    note.textContent=p.autoDir?(p.variants===9?'Сравнили 9 вариантов — три направления и три схемы смещения.':'Сравнили три направления с выбранным смещением.'):'Сравнили три схемы в выбранном направлении.';
+  }
+  el.querySelector('.view-sw').before(note);
+}
+
+// Каждый номер соответствует одной заводской доске. Сначала торцуем, затем распускаем вдоль.
+function apartmentCuts(source,enabled=true){
+  const pool=[], transfers=[];
+  let serial=0;
+  const plans=source.map((plan,index)=>{
+    if(!plan)return null;
+    const rows=plan.rows.map(r=>({...r,pieces:r.pieces.map(q=>({...q}))}));
+    const boards=new Map();
+    for(const row of rows)for(const piece of row.pieces){
+      if(!boards.has(piece.board))boards.set(piece.board,[]);
+      boards.get(piece.board).push({piece,row:row.band+1,part:row.part||0,room:index+1});
+    }
+    const start=serial, pending=[];
+    const candidates=[...boards.values()];
+    // Более длинные заготовки имеют меньше подходящих остатков.
+    const reuse=new Map();
+    const singles=candidates.filter(g=>g.length===1&&g[0].piece.len+3<=plan.boardLen)
+      .sort((a,b)=>Number(a[0].piece.end==='only')-Number(b[0].piece.end==='only')||b[0].piece.len-a[0].piece.len);
+    if(enabled)for(const group of singles){
+      const q=group[0].piece;
+      const i=pool.findIndex(a=>a.length===plan.boardLen&&a.width===plan.boardW&&
+        a.free>=q.len-1e-6&&(a.end==='only'||q.end==='only'||a.end!==q.end));
+      if(i>=0)reuse.set(group,pool.splice(i,1)[0]);
+    }
+    for(const group of candidates){
+      const target=group[0],q=target.piece,from=reuse.get(group);
+      if(from){
+        q.board=from.number;q.src='spare';q.fromRoom=from.source.room;
+        transfers.push({board:q.board,from:from.source,to:target});
+      }else{
+        const number=++serial;
+        for(const entry of group)entry.piece.board=number;
+        if(group.length===1&&q.len+3<plan.boardLen)pending.push({
+          number,source:target,end:q.end,free:plan.boardLen-q.len-3,
+          length:plan.boardLen,width:plan.boardW
+        });
+      }
+    }
+    pool.push(...pending);pool.sort((a,b)=>a.free-b.free);
+    return {...plan,rows,fresh:serial-start,shared:source.length>1};
+  });
+  return {plans,transfers,serial,enabled};
+}
+const mmText=n=>String(Math.round(n*10)/10).replace('.',',');
+function transferText(t){
+  const where=q=>'комн. '+q.room+', ряд '+q.row+(q.part?' / '+q.part:'')+' ('+mmText(q.piece.len)+' мм)';
+  return '№'+t.board+'   '+where(t.from)+' → '+where(t.to);
+}
+if(typeof module!=='undefined')module.exports={apartmentCuts};
+
+// Одностраничные изображения A4 упаковываются в PDF локально, без отправки замеров.
+function pdfPages(images){
+  const enc=new TextEncoder(), chunks=[], offsets=[0];let size=0;
+  function put(x){const buf=typeof x==='string'?enc.encode(x):x;chunks.push(buf);size+=buf.length}
+  function obj(id,head,data){
+    offsets[id]=size;put(id+' 0 obj\n<< '+head+(data?' /Length '+data.length:'')+' >>\n');
+    if(data){put('stream\n');put(data);put('\nendstream\n')}
+    put('endobj\n');
+  }
+  put('%PDF-1.4\n%âãÏÓ\n');
+  obj(1,'/Type /Catalog /Pages 2 0 R');
+  obj(2,'/Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+3*i)+' 0 R').join(' ')+']');
+  images.forEach((img,i)=>{
+    const n=3+3*i;
+    obj(n,'/Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Document '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R');
+    obj(n+1,'/Type /XObject /Subtype /Image /Width 1488 /Height 2105 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',img);
+    obj(n+2,'',enc.encode('q 595 0 0 842 0 0 cm /Document Do Q'));
+  });
+  const start=size;
+  put('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+  offsets.slice(1).forEach(n=>put(String(n).padStart(10,'0')+' 00000 n \n'));
+  put('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
+  return new Blob(chunks,{type:'application/pdf'});
+}
+function masterReport(result,number){
+  const {decor,underlay,skirting,rooms,plans,res,order}=result;
+  const paper=Object.assign(document.createElement('canvas'),{width:1488,height:2105});
+  const g=paper.getContext('2d',{alpha:false}),pages=[];
+  const ink='#1d312d',accent='#92492b',muted='#465d57',wash='#eef3ef';
+  let y=0,title='',section='';
+  g.scale(2.5,2.5);
+  function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}
+  function font(n,bold){g.font=(bold?'bold ':'')+n+'px Arial, sans-serif'}
+  function text(s,x,y,n=10,color=ink,bold=false,max=515){
+    font(n,bold);g.fillStyle=color;g.fillText(String(s),x,y,max);
+  }
+  function finish(){
+    text('Пол за минуту    /    Расчёт № '+number,40,816,9,muted);
+    text('Лист '+(pages.length+1),501,816,9,muted,true);
+    const raw=atob(paper.toDataURL('image/jpeg',.94).split(',')[1]);
+    pages.push(Uint8Array.from(raw,c=>c.charCodeAt(0)));
+  }
+  function page(label,head){
+    if(title)finish();
+    section=label;title=head;
+    rect(0,0,596,843,'white');rect(40,34,515,2,accent);
+    text(section,40,56,10,accent,true);
+    text(head,40,87,22,ink,true);
+    text(decor.id+'   /   '+decor.name+'   /   '+decor.board_len_mm+' × '+decor.board_w_mm+' мм',40,108,10,muted);
+    y=128;
+  }
+  function space(h){if(y+h>790)page(section,title)}
+  function block(head){space(58);y+=6;text(head,40,y+14,13,accent,true);y+=24}
+  function lines(s,width,size){
+    font(size);const list=[];let line='';
+    for(const word of String(s).split(/\s+/)){
+      if(line&&g.measureText(line+' '+word).width>width){list.push(line);line=''}
+      line+=(line?' ':'')+word;
+    }
+    return [...list,line];
+  }
+  function para(s,color=muted){
+    for(const line of lines(s,510,10)){space(15);text(line,40,y+10,10,color);y+=14}
+    y+=5;
+  }
+  function row(label,value,amount=''){
+    const a=lines(value,amount?307:395,10),h=a.length*14+12;
+    space(h);rect(40,y,515,.6,'#ccd8d1');
+    text(label,41,y+16,10,ink,true,105);
+    a.forEach((line,i)=>text(line,153,y+16+i*14,10,ink,false,amount?307:395));
+    if(amount){g.textAlign='right';text(amount,553,y+16,10,ink,true,86);g.textAlign='left'}
+    y+=h;
+  }
+  page('01    /    ЗАКАЗ','Материалы и смета');
+  rect(40,y,515,56,wash);
+  const metrics=[['Площадь',rub(res.area)+' м²'],['На пол',decor.boards_floor+' дос.'],['Запас',decor.boards_reserve+' дос.'],[res.partial?'Неполная сумма':'Итого',rub(res.total)+' руб.']];
+  metrics.forEach(([a,b],i)=>{const x=50+i*124;text(a,x,y+18,9,muted);text(b,x,y+40,14,ink,true,120)});
+  y+=66;
+  block('Что купить');
+  for(const l of res.lines)row(NAMES[l.key],lineDetail(l,decor,underlay,skirting),l.sum==null?'нет цены':rub(l.sum)+' руб.');
+  para('Цены на '+$('#updated').textContent+'. Перед покупкой уточните стоимость и наличие.');
+  if(fittingNote(res))para(fittingNote(res));
+  block('Расход по комнатам');
+  rooms.forEach((r,i)=>{
+    const p=plans[i];
+    row('Комната '+(i+1),rub(r.area??r.length*r.width)+' м² · '+(p?actualDirection(p)+', '+SCHEME_NAMES[p.scheme]+' · новых досок '+p.fresh+(p.fresh<p.boards?' · остатков из других комнат '+(p.boards-p.fresh):''):'оценка по площади без схемы раскроя'));
+  });
+  if(order.transfers.length)para('Общий раскрой уменьшил расход на '+pl(order.transfers.length,'доску','доски','досок')+' до запаса и округления до упаковок.',accent);
+  block('Перед укладкой');
+  para('Размеры заготовок и ширина рядов указаны в мм. Зазор по периметру 10 мм. Пропил между деталями 3 мм. Сверьте замеры, зазоры и требования к замкам с инструкцией производителя.');
+  para('Сначала отрежьте заготовки поперёк, затем подгоните ширину. Сохраняйте заводской торец со стороны стыка. Углы и вырезы разметьте на месте.');
+  if(order.transfers.length){
+    block('Какие остатки отложить');
+    order.transfers.forEach(t=>row('Доска №'+t.board,transferText(t).split('   ')[1]));
+  }
+  plans.forEach((p,i)=>{
+    if(!p)return;
+    const r=rooms[i],head='Комната '+(i+1)+'   /   '+rub(r.area??r.length*r.width)+' м²';
+    page('02    /    ЧЕРТЁЖ',head);
+    para(actualDirection(p)+' · '+SCHEME_NAMES[p.scheme]+' · '+(r.mode?'по контуру':rub(r.length)+' × '+rub(r.width)+' м')+' · новых досок '+p.fresh);
+    if(p.contour)para('Начало обхода стен от левого верхнего угла габаритного прямоугольника, мм. Вправо '+p.contour.wall[0][0]+', вниз '+p.contour.wall[0][1]+'.');
+    if(p.deviations)para('Смещение скорректировано на '+p.deviations+' участках.',accent);
+    if(p.warnings.length)para('Проверьте длины деталей и стыки в отмеченных рядах.',accent);
+    const diagram=drawLayout(p,'plan',null),k=Math.min(515/diagram.width,405/diagram.height);
+    g.drawImage(diagram,(595-k*diagram.width)/2,y,k*diagram.width,k*diagram.height);
+    y+=diagram.height*k+12;
+    para('На чертеже длины округлены до см. Жёлтые детали подрезаются, оранжевые берутся из остатков. Для резки используйте таблицу в мм.');
+    if(p.contour){
+      para('Стены по порядку от начальной точки рисунка, мм. '+p.contour.wall.map(([x,y],j,a)=>{const [X,Y]=a[(j+1)%a.length];return (j+1)+') '+(X>x?'→':X<x?'←':Y>y?'↓':'↑')+Math.hypot(X-x,Y-y)}).join(' · '));
+      for(const [j,o,w] of p.contour.openings)para('Проём на стене '+(j+1)+' · отступ '+o*10+' мм · ширина '+w*10+' мм');
+    }
+    page('03    /    РАСКРОЙ ЛАМИНАТА',head);
+    para('Порядок деталей по ходу ряда. После номера доски указана длина заготовки в мм. Звёздочка означает остаток. Повторный номер — та же доска.');
+    para(p.dir==='diag'?(p.rows[0].y>p.rows.at(-1).y?'Ряды от левого нижнего угла. ':'Ряды от правого верхнего угла. ')+'Края у стен подрезаются под 45°.':p.dir==='cross'?'Ряды слева направо, детали сверху вниз.':'Ряды сверху вниз, детали слева направо.');
+    p.rows.forEach(r=>{
+      const list=r.pieces.map(q=>'№'+q.board+(q.src==='spare'?'*':'')+' × '+mmText(q.len));
+      if(r.warn)list.push('проверить стыки и длину');
+      if(r.notch)list.push('вырез по стене');
+      if(r.deviated)list.push('смещение изменено');
+      row('Ряд '+(r.band+1)+(r.part?'.'+r.part:'')+' / '+mmText(r.w)+' мм',list.join('   ·   '));
+    });
+  });
+  if(res.skPlan){
+    const sk=res.skPlan;
+    page('04    /    РАСКРОЙ ПЛИНТУСА',skirting.name);
+    para('Планок к покупке '+sk.qty+' по '+rub(skirting.length_m)+' м. В раскрое '+sk.boards.length+', в запасе '+(sk.qty-sk.boards.length)+'. Соединителей '+sk.joints+'.');
+    const ids=rooms.flatMap((r,i)=>skirtingSpans(r).filter(x=>Math.round(x*1000)>0).map((_,j)=>'К'+(i+1)+' / уч. '+(j+1)));
+    para('К — комната. Участки нумеруются между углами и дверными проёмами. Размеры в мм. Пропил 3 мм.');
+    if(res.estimatedDoors)para('Для прямоугольников положение дверей условное. Сверьте длины участков до резки.',accent);
+    sk.boards.forEach((cuts,j)=>row('Планка '+(j+1),cuts.map(c=>c.mm+' ('+ids[c.span]+')').join(' + ')));
+  }
+  finish();return pdfPages(pages);
+}
+$('#masterPdf').onclick=()=>{
+  if(!lastResult)return;
+  const button=$('#masterPdf');button.disabled=true;
+  try{
+    const url=URL.createObjectURL(masterReport(lastResult,state.number));
+    const a=document.createElement('a');a.href=url;a.download='Pol-'+state.number+'.pdf';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),90000);
+  }catch(e){console.error(e);$('#pdfError').hidden=false}
+  finally{button.disabled=false}
+};

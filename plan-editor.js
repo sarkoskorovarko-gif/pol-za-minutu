@@ -5,7 +5,7 @@ export function mount(host,room,api){
  const $=id=>root.getElementById(id),fmt=x=>Number(x.toFixed(2)).toLocaleString('ru-RU');
  const step=1,svg=$('board'), clone=structuredClone, ready=()=>RoomPlan.closed(p), dist=RoomPlan.distance;
  let p=room.points,doors=room.openings,historyList=[],stroke=null,adding=false,preview=null,view=null,answer=null;
- let across=room.dir==='cross',zoomed=false, zoom=1, panX=0,panY=0,drag=null;
+ let across=(api.axis?.()||room.dir)==='cross',zoomed=false, zoom=1, panX=0,panY=0,drag=null;
  let d,item,texture={},texKey;
  function keep(){historyList.push(clone({p,doors}));if(historyList.length>60)historyList.shift()}
  function fetchTexture(){
@@ -30,7 +30,7 @@ function flooring(v,k,openings,W,H){
  }
  g.setTransform(scale,0,0,scale,0,0);
  g.clearRect(0,0,W,H);
- const t=texture,diag=room.dir==='diag';
+ const t=texture,diag=(api.axis?.()||room.dir)==='diag';
  const outline=new Path2D();
  outline.moveTo(...v[0]);v.slice(1).forEach(pt=>outline.lineTo(...pt));outline.closePath();
  const xx=v.map(a=>a[0]),yy=v.map(a=>a[1]);
@@ -46,7 +46,7 @@ function flooring(v,k,openings,W,H){
    g.imageSmoothingQuality='high';
    const gap=Math.min(.72,B*.062);
    for(let i=0;i*B<width;i++){
-     const off=room.scheme==='half'?(i%2)*L/2:room.scheme==='third'?(i%3)*L/3:[0,.42,.8,.2,.62][i%5]*L;
+     const selected=api.scheme?.()||room.scheme;const off=selected==='half'?(i%2)*L/2:selected==='third'?(i%3)*L/3:[0,.42,.8,.2,.62][i%5]*L;
      if(!diag && !across && (y+i*B>H || y+(i+1)*B<0))continue;
      if(!diag && across && (x+w-i*B<0 || x+w-(i+1)*B>W))continue;
      for(let j=0;j*L-off<length;j++){
@@ -132,7 +132,7 @@ function materials(floor){
 }
 $('changeFloor').onclick=()=>materials(true);
 $('changeTrim').onclick=()=>materials(false);
-$('rotate').onclick=()=>{room.dir=room.dir==='long'?'cross':'long';api.direction();api.changed()};
+$('rotate').onclick=()=>{room.keepScheme=false;room.dir=(api.axis?.()||room.dir)==='long'?'cross':'long';api.direction();api.changed()};
 function zoomTo(z){
  zoom=Math.min(4,Math.max(1,z));panX=panY=0;
  $('zout').disabled=zoom===1;$('zin').disabled=zoom===4;
@@ -158,14 +158,14 @@ function refresh(){
 }
 function sync(){
  const r=RoomPlan.measure(p,doors);
- d=api.current();item=api.skirting();across=room.dir==='cross';
+ d=api.current();item=api.skirting();across=(api.axis?.()||room.dir)==='cross';
  if(!d)return;
  const plan=r&&item?api.plan():null;
  answer=r?{r:{skPlan:plan}}:null;
  $('title').textContent=r?fmt(r.area)+' м²':p.length?'Контур':'Нарисуйте комнату';
  $('finishes').hidden=$('enlarge').hidden=!r;
  $('rotate').hidden=!r||api.viewer;
- $('rotate').textContent=room.dir==='diag'?'Прямо':'↻ 90°';
+ $('rotate').textContent=(api.axis?.()||room.dir)==='diag'?'Прямо':'↻ 90°';
  $('grain').style.backgroundImage='url("data/'+d.texture+'")';
  $('trim').style.backgroundColor=item?.color||'transparent';
  $('floorName').textContent=d.name;
@@ -183,7 +183,7 @@ function sync(){
  if(api.preview){
    $('finishes').hidden=true;$('help').hidden=true;
    $('info').hidden=true;
-   $('title').textContent=fmt(r.area)+' м² · '+(room.dir==='diag'?'диагональ':across?'вертикально':'горизонтально');
+   $('title').textContent=fmt(r.area)+' м² · '+((api.axis?.()||room.dir)==='diag'?'диагональ':across?'вертикально':'горизонтально');
  }else $('info').hidden=!r;
  if(r)$('info').textContent='Периметр '+fmt(r.perimeter)+' м · под плинтус '+fmt(r.run)+' м'+(plan?' · стыков '+plan.joints:'');
  if(r)fetchTexture();
@@ -363,6 +363,9 @@ $('sheet').onclose=()=>{if(!$('sheet').open){preview=null;adding=false;render()}
 if(api.preview){
  const sheet=document.createElement('style');sheet.textContent='#surface{height:clamp(240px,36dvh,370px)} #title{font-size:15px} #board{cursor:default}';root.append(sheet);
 }
+const theme=document.createElement('style');
+theme.textContent=':host{color:#19342f}button{border-color:#dbe5e1;color:#204e45;border-radius:12px}#surface{border-radius:16px;border-color:#dbe5e1}#end,#sample,#ok{background:#116454;color:white}#title{letter-spacing:-.3px}';
+root.append(theme);
 const observer=new ResizeObserver(render);observer.observe(svg);
 host.release=()=>observer.disconnect();
 sync();

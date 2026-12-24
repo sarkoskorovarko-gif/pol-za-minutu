@@ -53,8 +53,9 @@ function drawLayout(plan, mode, tex) {
   const short = diag ? plan.room.b + 2 * G : plan.dir === 'cross' ? plan.run + 2 * G : plan.across + 2 * G;
   const left = mode === 'plan' && plan.dir === 'long' ? 44 : 0;           // поле под номера рядов
   const top = mode === 'plan' && plan.dir === 'cross' ? 34 : 0;
-  const k = (1000 - left) / long;
-  const c = Object.assign(document.createElement('canvas'), { width: 1000, height: Math.round(short * k) + 2 + top });
+  const shape=plan.contour;
+  const k = shape?Math.min((1000-left)/long,1350/short):(1000-left)/long;
+  const c = Object.assign(document.createElement('canvas'), { width: Math.ceil(long*k)+left, height: Math.round(short * k) + 2 + top });
   const g = c.getContext('2d');
   g.fillStyle = mode === 'plan' ? '#fff' : LAY_COLORS.wall;
   g.fillRect(0, 0, c.width, c.height);
@@ -64,6 +65,11 @@ function drawLayout(plan, mode, tex) {
     ? [left + y * k, top + x * k, h * k, w * k] : [left + x * k, top + y * k, w * k, h * k];
   const toScreen = (X, Y) => diag ? [G * k + (X - Y) / Math.SQRT2, G * k + (X + Y) / Math.SQRT2] : [X, Y];
   const labels = [];
+  if(shape){
+    const path=new Path2D();
+    shape.inner.forEach(([x,y],i)=>i?path.lineTo(left+x*k,top+y*k):path.moveTo(left+x*k,top+y*k));
+    path.closePath();g.save();g.clip(path);
+  }
   if (diag) {
     g.save();
     g.beginPath(); g.rect(G * k, G * k, plan.room.a * k, plan.room.b * k); g.clip();
@@ -126,7 +132,7 @@ function drawLayout(plan, mode, tex) {
   }));
   if (diag) {
     g.restore();
-    if (mode === 'look') {   // у диагонали подрезаются все края у стен
+    if (!shape && mode === 'look') {   // у диагонали подрезаются все края у стен
       g.save(); g.strokeStyle = '#ffd400'; g.lineWidth = 3; g.setLineDash([7, 5]);
       g.strokeRect(G * k + 2, G * k + 2, plan.room.a * k - 4, plan.room.b * k - 4); g.restore();
     }
@@ -150,12 +156,31 @@ function drawLayout(plan, mode, tex) {
     g.fillStyle = '#1f1a16'; g.fillText(t, 0, 1);
     g.restore();
   }
+  if(shape){
+    g.restore();
+    g.beginPath();
+    shape.inner.forEach(([x,y],i)=>i?g.lineTo(left+x*k,top+y*k):g.moveTo(left+x*k,top+y*k));
+    g.closePath();g.strokeStyle='#654734';g.lineWidth=2;g.stroke();
+    if(mode==='look'&&plan.trim){
+      g.strokeStyle=plan.trim;g.lineWidth=Math.max(4,Math.min(12,45*k));
+      g.shadowColor='#432b1a';g.shadowBlur=3;
+      shape.wall.forEach(([x,y],i)=>{
+        const [X,Y]=shape.wall[(i+1)%shape.wall.length],len=Math.hypot(X-x,Y-y)/10;
+        let start=0;
+        for(const [,o,w] of [...shape.openings.filter(q=>q[0]===i).sort((a,b)=>a[1]-b[1]),[i,len,0]]){
+          g.beginPath();g.moveTo(left+k*(x+(X-x)*start/len),top+k*(y+(Y-y)*start/len));
+          g.lineTo(left+k*(x+(X-x)*o/len),top+k*(y+(Y-y)*o/len));g.stroke();start=o+w;
+        }
+      });
+    }
+  }
   if (mode === 'plan' && !diag) {                  // номера рядов
     g.fillStyle = '#8a8178'; g.font = '20px system-ui, sans-serif';
     plan.rows.forEach(r => {
+      if(r.part>1)return;
       const [X, Y, Wd, Ht] = at(0, r.y, plan.gap, r.w);
-      if (plan.dir === 'cross') g.fillText(r.i + 1, X + Wd / 2, top / 2);
-      else g.fillText(r.i + 1, left / 2, Y + Ht / 2);
+      if (plan.dir === 'cross') g.fillText((r.band??r.i) + 1, X + Wd / 2, top / 2);
+      else g.fillText((r.band??r.i) + 1, left / 2, Y + Ht / 2);
     });
   }
   return c;
